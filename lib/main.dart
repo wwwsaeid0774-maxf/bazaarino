@@ -221,7 +221,7 @@ class _HomePageState extends State<HomePage> {
                 await db.from('listings').insert({
                   'title': title.text.trim(),
                   'description': description.text.trim(),
-                  'price': rawPrice.isEmpty ? 'توافقی' : rawPrice,
+                  'price': rawPrice.isEmpty ? null : num.parse(rawPrice),
                   'category': selected,
                   'city': city.text.trim(),
                   'status': 'pending',
