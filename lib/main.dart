@@ -5,6 +5,7 @@ const brand = Color(0xFF16A085);
 const ink = Color(0xFF243238);
 const supabaseUrl = 'https://zodqhbufcpralbjkdmwu.supabase.co';
 const supabaseAnonKey = 'sb_publishable_ZJvHz7f9tn3ZEQrTlVwOhQ_QVotywpp';
+final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +19,7 @@ class BazaarinoApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'بازارینو',
+    scaffoldMessengerKey: messengerKey,
     theme: ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(seedColor: brand),
@@ -99,7 +101,7 @@ class _HomePageState extends State<HomePage> {
         body: pages[tab],
         floatingActionButton: tab == 0 ? FloatingActionButton.extended(
           backgroundColor: brand, foregroundColor: Colors.white,
-          onPressed: _newAd, icon: const Icon(Icons.add), label: const Text('ثبت آگهی'),
+          onPressed: () { if (mounted) _newAd(); }, icon: const Icon(Icons.add), label: const Text('ثبت آگهی'),
         ) : null,
         bottomNavigationBar: NavigationBar(
           selectedIndex: tab,
@@ -213,9 +215,9 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 16),
           SizedBox(width: double.infinity, child: FilledButton(
             onPressed: saving ? null : () async {
-              if (title.text.trim().isEmpty || city.text.trim().isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('عنوان و شهر را وارد کنید.'))); return; }
+              if (title.text.trim().isEmpty || city.text.trim().isEmpty) { messengerKey.currentState?.showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, duration: Duration(seconds: 4), content: Text('عنوان و شهر را وارد کنید.'))); return; }
               final rawPrice = _digits(price.text);
-              if (rawPrice.isNotEmpty && num.tryParse(rawPrice) == null) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('قیمت را فقط با عدد وارد کنید.'))); return; }
+              if (rawPrice.isNotEmpty && num.tryParse(rawPrice) == null) { messengerKey.currentState?.showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, duration: Duration(seconds: 4), content: Text('قیمت را فقط با عدد وارد کنید.'))); return; }
               refresh(() => saving = true);
               try {
                 await db.from('listings').insert({
@@ -225,12 +227,12 @@ class _HomePageState extends State<HomePage> {
                   'category': selected,
                   'city': city.text.trim(),
                   'status': 'pending',
-                });
+                }).timeout(const Duration(seconds: 20));
                 if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('آگهی ثبت شد و برای تأیید مدیر ارسال گردید.')));
+                if (mounted) messengerKey.currentState?.showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, duration: Duration(seconds: 5), content: Text('آگهی ثبت شد و برای تأیید مدیر ارسال گردید.')));
               } catch (e) {
                 refresh(() => saving = false);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ثبت آگهی انجام نشد: $e')));
+                messengerKey.currentState?.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 12), content: Text('ثبت آگهی انجام نشد. جزئیات: $e'), action: SnackBarAction(label: 'باشه', onPressed: () {})));
               }
             },
             child: Text(saving ? 'در حال ثبت…' : 'ارسال برای بررسی'),
