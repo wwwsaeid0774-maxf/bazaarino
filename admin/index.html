@@ -18,7 +18,16 @@ small,.muted{color:#64748b}.msg{margin-top:12px;color:#b42318}.hidden{display:no
 <h2>ورود مدیر</h2><p class="muted">با ایمیل و رمز عبور حساب مدیر وارد شوید.</p>
 <input id="email" type="email" placeholder="ایمیل مدیر">
 <input id="password" type="password" placeholder="رمز عبور">
-<button id="loginBtn">ورود به پنل</button><div id="loginMsg" class="msg"></div>
+<button id="loginBtn">ورود به پنل</button>
+<button id="forgotBtn" class="gray">ارسال لینک تنظیم رمز جدید</button>
+<div id="loginMsg" class="msg"></div>
+</section>
+<section class="panel hidden" id="resetPanel">
+<h2>تنظیم رمز عبور جدید</h2>
+<p class="muted">رمز جدید را وارد کنید و ذخیره را بزنید.</p>
+<input id="newPassword" type="password" placeholder="رمز عبور جدید (حداقل ۶ کاراکتر)">
+<button id="savePasswordBtn">ذخیره رمز جدید</button>
+<div id="resetMsg" class="msg"></div>
 </section>
 <section class="panel hidden" id="dashboard">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>مدیریت آگهی‌ها</h2><button class="gray" id="logoutBtn">خروج</button></div>
@@ -40,8 +49,30 @@ async function checkAdmin(){
 }
 $('loginBtn').onclick=async()=>{
  message('');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
- if(error){message('ورود ناموفق بود؛ ایمیل و رمز عبور را بررسی کنید.');return} await checkAdmin();
+ if(error){message('خطای ورود: '+error.message);return} await checkAdmin();
 };
+$('forgotBtn').onclick=async()=>{
+ const email=$('email').value.trim();
+ if(!email){message('ابتدا ایمیل حساب مدیر را وارد کنید.');return}
+ message('در حال ارسال لینک…');
+ const redirectTo='https://wwwsaeid0774-maxf.github.io/bazaarino/admin/';
+ const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});
+ if(error){message('خطا در ارسال لینک: '+error.message);return}
+ message('لینک تنظیم رمز جدید ارسال شد. ایمیل تازه را باز کنید.');
+};
+$('savePasswordBtn').onclick=async()=>{
+ const password=$('newPassword').value;
+ if(password.length<6){$('resetMsg').textContent='رمز باید حداقل ۶ کاراکتر باشد.';return}
+ const {error}=await db.auth.updateUser({password});
+ if(error){$('resetMsg').textContent='خطا: '+error.message;return}
+ $('resetMsg').textContent='رمز جدید ذخیره شد. اکنون می‌توانید وارد شوید.';
+ $('resetPanel').classList.add('hidden');$('login').classList.remove('hidden');
+};
+db.auth.onAuthStateChange((event,session)=>{
+ if(event==='PASSWORD_RECOVERY'){
+  $('login').classList.add('hidden');$('resetPanel').classList.remove('hidden');
+ }
+});
 $('logoutBtn').onclick=async()=>{await db.auth.signOut();$('dashboard').classList.add('hidden');$('login').classList.remove('hidden');};
 async function loadListings(){
  $('listings').textContent='در حال دریافت…';
