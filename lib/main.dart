@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
-
-void main() => runApp(const BazaarinoApp());
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const brand = Color(0xFF16A085);
 const ink = Color(0xFF243238);
+const supabaseUrl = 'https://zodqhbufcpralbjkdmwu.supabase.co';
+const supabaseAnonKey = 'sb_publishable_ZJvHz7f9tn3ZEQrTlVwOhQ_QVotywpp';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  runApp(const BazaarinoApp());
+}
 
 class BazaarinoApp extends StatelessWidget {
   const BazaarinoApp({super.key});
@@ -13,7 +20,6 @@ class BazaarinoApp extends StatelessWidget {
     title: 'بازارینو',
     theme: ThemeData(
       useMaterial3: true,
-      fontFamily: 'Roboto',
       colorScheme: ColorScheme.fromSeed(seedColor: brand),
       scaffoldBackgroundColor: const Color(0xFFF6F8F8),
       appBarTheme: const AppBarTheme(backgroundColor: Colors.white, foregroundColor: ink, elevation: 0),
@@ -23,19 +29,18 @@ class BazaarinoApp extends StatelessWidget {
 }
 
 class Ad {
-  final String title, price, location, category, emoji, time;
-  final Color tint;
-  const Ad(this.title, this.price, this.location, this.category, this.emoji, this.time, this.tint);
+  final String id, title, description, price, city, category, createdAt;
+  const Ad({required this.id, required this.title, required this.description, required this.price, required this.city, required this.category, required this.createdAt});
+  factory Ad.fromMap(Map<String, dynamic> row) => Ad(
+    id: row['id'].toString(),
+    title: (row['title'] ?? '').toString(),
+    description: (row['description'] ?? '').toString(),
+    price: (row['price'] ?? 'توافقی').toString(),
+    city: (row['city'] ?? '').toString(),
+    category: (row['category'] ?? '').toString(),
+    createdAt: (row['created_at'] ?? '').toString(),
+  );
 }
-
-const sampleAds = <Ad>[
-  Ad('سمند EF7 مدل ۱۳۹۹', '۴۸۰٬۰۰۰٬۰۰۰ تومان', 'شیراز، معالی‌آباد', 'خودرو', '🚘', 'لحظاتی پیش', Color(0xFFE6F2EF)),
-  Ad('آپارتمان ۸۵ متری، دو خواب', '۳٬۸۰۰٬۰۰۰٬۰۰۰ تومان', 'شیراز، فرهنگ‌شهر', 'املاک', '🏠', '۲ ساعت پیش', Color(0xFFF5EDE4)),
-  Ad('گوشی سامسونگ A54', '۱۲٬۵۰۰٬۰۰۰ تومان', 'شیراز، عفیف‌آباد', 'موبایل', '📱', 'امروز', Color(0xFFEAEAF5)),
-  Ad('یخچال فریزر تمیز', '۲۱٬۰۰۰٬۰۰۰ تومان', 'شیراز، صدرا', 'خانه', '🧊', 'دیروز', Color(0xFFE8F1F6)),
-  Ad('میز ناهارخوری ۶ نفره', '۸٬۰۰۰٬۰۰۰ تومان', 'شیراز، قصرالدشت', 'خانه', '🪑', 'دیروز', Color(0xFFF3EDE7)),
-  Ad('موتورسیکلت کم‌کارکرد', '۷۵٬۰۰۰٬۰۰۰ تومان', 'شیراز، زرگری', 'خودرو', '🏍️', '۳ روز پیش', Color(0xFFF4ECEC)),
-];
 
 const categories = [
   ('خودرو', '🚘'), ('املاک', '🏠'), ('موبایل', '📱'), ('خانه', '🛋️'),
@@ -52,30 +57,45 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   String query = '';
   String category = 'همه';
-  final List<Ad> ads = [...sampleAds];
+  bool loading = true;
+  String? loadError;
+  List<Ad> ads = [];
   final Set<String> favorites = {};
+  final db = Supabase.instance.client;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAds();
+  }
+
+  Future<void> _loadAds() async {
+    if (mounted) setState(() { loading = true; loadError = null; });
+    try {
+      final rows = await db.from('listings').select('id,title,description,price,category,city,status,created_at').eq('status', 'approved').order('created_at', ascending: false);
+      if (!mounted) return;
+      setState(() { ads = (rows as List).map((e) => Ad.fromMap(Map<String, dynamic>.from(e))).toList(); loading = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { loading = false; loadError = e.toString(); });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      _home(),
-      _favorites(),
-      const Center(child: Text('گفتگوها پس از اتصال سرویس پیام‌رسان فعال می‌شوند.')),
-      _profile(),
-    ];
+    final pages = [_home(), _favorites(), const Center(child: Text('گفتگوها به‌زودی فعال می‌شوند.')), _profile()];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(
-          title: Row(children: [
-            const Icon(Icons.storefront_rounded, color: brand, size: 27),
-            const SizedBox(width: 8),
-            const Text('بازارینو', style: TextStyle(fontWeight: FontWeight.w900, color: ink)),
-            const Spacer(),
-            IconButton(onPressed: () {}, icon: const Icon(Icons.location_on_outlined)),
-            const Text('شیراز', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          ]),
-        ),
+        appBar: AppBar(title: Row(children: [
+          const Icon(Icons.storefront_rounded, color: brand, size: 27),
+          const SizedBox(width: 8),
+          const Text('بازارینو', style: TextStyle(fontWeight: FontWeight.w900, color: ink)),
+          const Spacer(),
+          const Icon(Icons.location_on_outlined),
+          const SizedBox(width: 4),
+          const Text('همه شهرها', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        ])),
         body: pages[tab],
         floatingActionButton: tab == 0 ? FloatingActionButton.extended(
           backgroundColor: brand, foregroundColor: Colors.white,
@@ -98,135 +118,122 @@ class _HomePageState extends State<HomePage> {
   Widget _home() {
     final visible = ads.where((a) =>
       (category == 'همه' || a.category == category) &&
-      ('${a.title} ${a.location} ${a.category}'.toLowerCase().contains(query.toLowerCase()))
+      ('${a.title} ${a.city} ${a.category}'.toLowerCase().contains(query.toLowerCase()))
     ).toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 90), children: [
+    return RefreshIndicator(onRefresh: _loadAds, child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 90), children: [
       TextField(
         textDirection: TextDirection.rtl,
         onChanged: (v) => setState(() => query = v),
-        decoration: InputDecoration(
-          hintText: 'جستجو در آگهی‌های شیراز',
-          prefixIcon: const Icon(Icons.search),
-          filled: true, fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-        ),
+        decoration: InputDecoration(hintText: 'جستجو در آگهی‌ها', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
       ),
       const SizedBox(height: 18),
       const Text('دسته‌بندی‌ها', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),
-      SizedBox(height: 92, child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          _categoryChip('همه', '✨'),
-          ...categories.map((c) => _categoryChip(c.$1, c.$2)),
-        ],
-      )),
+      SizedBox(height: 92, child: ListView(scrollDirection: Axis.horizontal, children: [_categoryChip('همه', '✨'), ...categories.map((c) => _categoryChip(c.$1, c.$2))])),
       const SizedBox(height: 18),
-      Row(children: [
-        const Text('تازه‌ترین آگهی‌ها', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-        const Spacer(), Text('${visible.length} آگهی', style: const TextStyle(color: Colors.grey)),
-      ]),
+      Row(children: [const Text('آگهی‌های تأییدشده', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)), const Spacer(), Text('${visible.length} آگهی', style: const TextStyle(color: Colors.grey))]),
       const SizedBox(height: 10),
-      if (visible.isEmpty)
-        const Padding(padding: EdgeInsets.all(28), child: Center(child: Text('آگهی‌ای پیدا نشد.')))
-      else
-        ...visible.map(_adTile),
-    ]);
+      if (loading) const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))
+      else if (loadError != null) Column(children: [Text('دریافت آگهی‌ها ناموفق بود: $loadError', textAlign: TextAlign.center), TextButton(onPressed: _loadAds, child: const Text('تلاش دوباره'))])
+      else if (visible.isEmpty) const Padding(padding: EdgeInsets.all(28), child: Center(child: Text('هنوز آگهی تأییدشده‌ای ثبت نشده است. اولین آگهی را ثبت کنید.')))
+      else ...visible.map(_adTile),
+    ]));
   }
 
   Widget _categoryChip(String name, String emoji) {
     final active = category == name;
-    return GestureDetector(
-      onTap: () => setState(() => category = name),
-      child: Container(
-        width: 76, margin: const EdgeInsets.only(left: 9),
-        decoration: BoxDecoration(color: active ? const Color(0xFFDDF3EE) : Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: active ? brand : Colors.transparent)),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text(emoji, style: const TextStyle(fontSize: 26)),
-          const SizedBox(height: 5), Text(name, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-        ]),
-      ),
-    );
+    return GestureDetector(onTap: () => setState(() => category = name), child: Container(
+      width: 76, margin: const EdgeInsets.only(left: 9),
+      decoration: BoxDecoration(color: active ? const Color(0xFFDDF3EE) : Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: active ? brand : Colors.transparent)),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(emoji, style: const TextStyle(fontSize: 26)), const SizedBox(height: 5), Text(name, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))]),
+    ));
   }
 
   Widget _adTile(Ad ad) {
-    final saved = favorites.contains(ad.title);
-    return Card(
-      color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _detail(ad),
-        child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-          Container(width: 94, height: 94, decoration: BoxDecoration(color: ad.tint, borderRadius: BorderRadius.circular(12)), child: Center(child: Text(ad.emoji, style: const TextStyle(fontSize: 42)))),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(ad.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-            const SizedBox(height: 9), Text(ad.price, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 7), Text('${ad.location} • ${ad.time}', style: const TextStyle(color: Colors.grey, fontSize: 10)),
-          ])),
-          IconButton(onPressed: () => setState(() => saved ? favorites.remove(ad.title) : favorites.add(ad.title)), icon: Icon(saved ? Icons.favorite : Icons.favorite_border, color: saved ? Colors.red : Colors.grey)),
+    final saved = favorites.contains(ad.id);
+    final emoji = categories.where((c) => c.$1 == ad.category).map((c) => c.$2).firstOrNull ?? '📦';
+    return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 10), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () => _detail(ad), child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+        Container(width: 84, height: 84, decoration: BoxDecoration(color: const Color(0xFFE6F2EF), borderRadius: BorderRadius.circular(12)), child: Center(child: Text(emoji, style: const TextStyle(fontSize: 38)))),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(ad.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+          const SizedBox(height: 8), Text(ad.price == 'توافقی' ? ad.price : '${ad.price} تومان', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6), Text(ad.city, style: const TextStyle(color: Colors.grey, fontSize: 11)),
         ])),
-      ),
-    );
+        IconButton(onPressed: () => setState(() => saved ? favorites.remove(ad.id) : favorites.add(ad.id)), icon: Icon(saved ? Icons.favorite : Icons.favorite_border, color: saved ? Colors.red : Colors.grey)),
+      ]))));
   }
 
   Widget _favorites() => ListView(padding: const EdgeInsets.all(16), children: [
     const Text('آگهی‌های نشان‌شده', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-    const SizedBox(height: 14),
-    ...ads.where((a) => favorites.contains(a.title)).map(_adTile),
+    const SizedBox(height: 14), ...ads.where((a) => favorites.contains(a.id)).map(_adTile),
     if (favorites.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(30), child: Text('هنوز آگهی‌ای نشان نکرده‌اید.'))),
   ]);
 
-  Widget _profile() => ListView(padding: const EdgeInsets.all(18), children: [
-    const CircleAvatar(radius: 38, backgroundColor: Color(0xFFDDF3EE), child: Icon(Icons.person, size: 42, color: brand)),
-    const SizedBox(height: 12), const Center(child: Text('حساب کاربری بازارینو', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
-    const SizedBox(height: 20),
-    _profileRow(Icons.person_outline, 'ورود / ثبت‌نام'),
-    _profileRow(Icons.list_alt_outlined, 'آگهی‌های من'),
-    _profileRow(Icons.support_agent, 'پشتیبانی'),
-    _profileRow(Icons.info_outline, 'درباره بازارینو'),
+  Widget _profile() => ListView(padding: const EdgeInsets.all(18), children: const [
+    CircleAvatar(radius: 38, backgroundColor: Color(0xFFDDF3EE), child: Icon(Icons.person, size: 42, color: brand)),
+    SizedBox(height: 12), Center(child: Text('حساب کاربری بازارینو', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
+    SizedBox(height: 20), Card(color: Colors.white, elevation: 0, child: ListTile(leading: Icon(Icons.verified_user_outlined, color: brand), title: Text('آگهی‌ها پس از تأیید مدیر منتشر می‌شوند.'))),
   ]);
 
-  Widget _profileRow(IconData icon, String label) => Card(color: Colors.white, elevation: 0, child: ListTile(leading: Icon(icon, color: brand), title: Text(label), trailing: const Icon(Icons.chevron_left)));
+  void _detail(Ad ad) => showModalBottomSheet(context: context, isScrollControlled: true, builder: (_) => Directionality(textDirection: TextDirection.rtl, child: Padding(padding: const EdgeInsets.all(22), child: Wrap(children: [
+    Text(ad.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 12), Text(ad.price == 'توافقی' ? ad.price : '${ad.price} تومان', style: const TextStyle(fontWeight: FontWeight.bold, color: brand, fontSize: 17)),
+    const SizedBox(height: 8), Text('${ad.category} • ${ad.city}'),
+    const SizedBox(height: 14), Text(ad.description.isEmpty ? 'توضیحی ثبت نشده است.' : ad.description),
+    const SizedBox(height: 22), SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))),
+  ]))));
 
-  void _detail(Ad ad) => showModalBottomSheet(context: context, isScrollControlled: true, builder: (_) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Padding(padding: const EdgeInsets.all(22), child: Wrap(children: [
-      Center(child: Text(ad.emoji, style: const TextStyle(fontSize: 72))),
-      Text(ad.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 12), Text(ad.price, style: const TextStyle(fontWeight: FontWeight.bold, color: brand, fontSize: 17)),
-      const SizedBox(height: 8), Text('${ad.location} • ${ad.time}'),
-      const SizedBox(height: 18), const Text('توضیحات آگهی در این قسمت نمایش داده می‌شود. برای ارتباط با آگهی‌دهنده، نسخه نهایی به سرویس تماس و گفتگو متصل خواهد شد.'),
-      const SizedBox(height: 22), SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))),
-    ])),
-  ));
+  String _digits(String value) {
+    const fa = '۰۱۲۳۴۵۶۷۸۹';
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    var out = value.replaceAll(',', '').replaceAll('٬', '').replaceAll(' ', '');
+    for (var i = 0; i < 10; i++) { out = out.replaceAll(fa[i], '$i').replaceAll(ar[i], '$i'); }
+    return out;
+  }
 
   void _newAd() {
-    final title = TextEditingController(), price = TextEditingController(), location = TextEditingController(text: 'شیراز');
+    final title = TextEditingController(), description = TextEditingController(), price = TextEditingController(), city = TextEditingController();
     String selected = 'خانه';
+    bool saving = false;
     showModalBottomSheet(context: context, isScrollControlled: true, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => Directionality(
       textDirection: TextDirection.rtl,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 22, 20, MediaQuery.of(ctx).viewInsets.bottom + 22),
+      child: Padding(padding: EdgeInsets.fromLTRB(20, 22, 20, MediaQuery.of(ctx).viewInsets.bottom + 22),
         child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('ثبت آگهی جدید', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان آگهی', border: OutlineInputBorder())),
-          const SizedBox(height: 10),
-          TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت (تومان)', border: OutlineInputBorder())),
-          const SizedBox(height: 10),
-          TextField(controller: location, decoration: const InputDecoration(labelText: 'محل آگهی', border: OutlineInputBorder())),
+          const SizedBox(height: 8), const Text('آگهی پس از بررسی مدیر در بازارینو نمایش داده می‌شود.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          const SizedBox(height: 14),
+          TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان آگهی *', border: OutlineInputBorder())),
+          const SizedBox(height: 10), TextField(controller: description, maxLines: 3, decoration: const InputDecoration(labelText: 'توضیحات آگهی', border: OutlineInputBorder())),
+          const SizedBox(height: 10), TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت به تومان (خالی = توافقی)', border: OutlineInputBorder())),
+          const SizedBox(height: 10), TextField(controller: city, decoration: const InputDecoration(labelText: 'شهر *', border: OutlineInputBorder())),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(value: selected, decoration: const InputDecoration(labelText: 'دسته‌بندی'), items: categories.map((c) => DropdownMenuItem(value: c.$1, child: Text(c.$1))).toList(), onChanged: (v) => refresh(() => selected = v ?? 'خانه')),
           const SizedBox(height: 16),
           SizedBox(width: double.infinity, child: FilledButton(
-            onPressed: () {
-              if (title.text.trim().isEmpty || price.text.trim().isEmpty) return;
-              setState(() => ads.insert(0, Ad(title.text.trim(), '${price.text.trim()} تومان', location.text.trim(), selected, '📦', 'همین الان', const Color(0xFFE6F2EF))));
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('آگهی به فهرست آزمایشی اضافه شد.')));
-            }, child: const Text('ثبت آگهی'),
+            onPressed: saving ? null : () async {
+              if (title.text.trim().isEmpty || city.text.trim().isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('عنوان و شهر را وارد کنید.'))); return; }
+              final rawPrice = _digits(price.text);
+              if (rawPrice.isNotEmpty && num.tryParse(rawPrice) == null) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('قیمت را فقط با عدد وارد کنید.'))); return; }
+              refresh(() => saving = true);
+              try {
+                await db.from('listings').insert({
+                  'title': title.text.trim(),
+                  'description': description.text.trim(),
+                  'price': rawPrice.isEmpty ? 'توافقی' : rawPrice,
+                  'category': selected,
+                  'city': city.text.trim(),
+                  'status': 'pending',
+                });
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('آگهی ثبت شد و برای تأیید مدیر ارسال گردید.')));
+              } catch (e) {
+                refresh(() => saving = false);
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ثبت آگهی انجام نشد: $e')));
+              }
+            },
+            child: Text(saving ? 'در حال ثبت…' : 'ارسال برای بررسی'),
           )),
         ])),
       ),
