@@ -43,7 +43,7 @@ async function checkAdmin(){
  const {data:{user}}=await db.auth.getUser();
  if(!user)return;
  const {data,error}=await db.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();
- if(error){message('بررسی دسترسی مدیر انجام نشد. تنظیمات امنیتی پایگاه داده باید تکمیل شود.');return}
+ if(error){message('خطای بررسی مدیر: '+error.message+' (کد: '+(error.code||'نامشخص')+')');return}
  if(!data){message('این حساب دسترسی مدیر ندارد.');return}
  $('login').classList.add('hidden');$('dashboard').classList.remove('hidden');loadListings();
 }
