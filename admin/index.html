@@ -55,7 +55,7 @@ $('forgotBtn').onclick=async()=>{
  const email=$('email').value.trim();
  if(!email){message('ابتدا ایمیل حساب مدیر را وارد کنید.');return}
  message('در حال ارسال لینک…');
- const redirectTo='https://wwwsaeid0774-maxf.github.io/bazaarino/admin/';
+ const redirectTo='https://wwwsaeid0774-maxf.github.io/bazaarino/';
  const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});
  if(error){message('خطا در ارسال لینک: '+error.message);return}
  message('لینک تنظیم رمز جدید ارسال شد. ایمیل تازه را باز کنید.');
