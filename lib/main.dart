@@ -199,6 +199,7 @@ class _HomePageState extends State<HomePage> {
     final title = TextEditingController(), description = TextEditingController(), price = TextEditingController(), city = TextEditingController();
     String selected = 'خانه';
     bool saving = false;
+    String? formMessage;
     showModalBottomSheet(context: context, isScrollControlled: true, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(padding: EdgeInsets.fromLTRB(20, 22, 20, MediaQuery.of(ctx).viewInsets.bottom + 22),
@@ -213,12 +214,15 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(value: selected, decoration: const InputDecoration(labelText: 'دسته‌بندی'), items: categories.map((c) => DropdownMenuItem(value: c.$1, child: Text(c.$1))).toList(), onChanged: (v) => refresh(() => selected = v ?? 'خانه')),
           const SizedBox(height: 16),
+          if (formMessage != null) ...[
+            Container(width: double.infinity, padding: const EdgeInsets.all(12), margin: const EdgeInsets.only(bottom: 10), decoration: BoxDecoration(color: saving ? const Color(0xFFE6F2EF) : const Color(0xFFFFF1E8), borderRadius: BorderRadius.circular(10)), child: Text(formMessage!, style: TextStyle(color: saving ? brand : Colors.deepOrange, fontSize: 13))),
+          ],
           SizedBox(width: double.infinity, child: FilledButton(
             onPressed: saving ? null : () async {
-              if (title.text.trim().isEmpty || city.text.trim().isEmpty) { messengerKey.currentState?.showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, duration: Duration(seconds: 4), content: Text('عنوان و شهر را وارد کنید.'))); return; }
+              if (title.text.trim().isEmpty || city.text.trim().isEmpty) { refresh(() => formMessage = 'لطفاً عنوان آگهی و شهر را وارد کنید.'); return; }
               final rawPrice = _digits(price.text);
-              if (rawPrice.isNotEmpty && num.tryParse(rawPrice) == null) { messengerKey.currentState?.showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, duration: Duration(seconds: 4), content: Text('قیمت را فقط با عدد وارد کنید.'))); return; }
-              refresh(() => saving = true);
+              if (rawPrice.isNotEmpty && num.tryParse(rawPrice) == null) { refresh(() => formMessage = 'قیمت را فقط با عدد وارد کنید.'); return; }
+              refresh(() { saving = true; formMessage = 'در حال ارسال آگهی به سرور…'; });
               try {
                 await db.from('listings').insert({
                   'title': title.text.trim(),
@@ -231,7 +235,7 @@ class _HomePageState extends State<HomePage> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) messengerKey.currentState?.showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, duration: Duration(seconds: 5), content: Text('آگهی ثبت شد و برای تأیید مدیر ارسال گردید.')));
               } catch (e) {
-                refresh(() => saving = false);
+                refresh(() { saving = false; formMessage = 'ثبت انجام نشد: $e'; });
                 messengerKey.currentState?.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 12), content: Text('ثبت آگهی انجام نشد. جزئیات: $e'), action: SnackBarAction(label: 'باشه', onPressed: () {})));
               }
             },
