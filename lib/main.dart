@@ -181,7 +181,15 @@ class _HomePageState extends State<HomePage> {
       if (loading) const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))
       else if (loadError != null) Column(children: [Text('دریافت آگهی‌ها ناموفق بود: $loadError', textAlign: TextAlign.center), TextButton(onPressed: _loadAds, child: const Text('تلاش دوباره'))])
       else if (visible.isEmpty) const Padding(padding: EdgeInsets.all(28), child: Center(child: Text('هنوز آگهی تأییدشده‌ای ثبت نشده است. اولین آگهی را ثبت کنید.')))
-      else ...visible.map(_adTile),
+      else GridView.count(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.72,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        children: visible.map(_adTile).toList(),
+      ),
     ]));
   }
 
@@ -197,17 +205,77 @@ class _HomePageState extends State<HomePage> {
   Widget _adTile(Ad ad) {
     final saved = favorites.contains(ad.id);
     final emoji = categories.where((c) => c.$1 == ad.category).map((c) => c.$2).firstOrNull ?? '📦';
-    return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 10), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () => _detail(ad), child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-        ClipRRect(borderRadius: BorderRadius.circular(12), child: Container(width: 84, height: 84, color: const Color(0xFFE6F2EF), child: ad.imageUrl != null && ad.imageUrl!.isNotEmpty ? Image.network(ad.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: Text(emoji, style: const TextStyle(fontSize: 38)))) : Center(child: Text(emoji, style: const TextStyle(fontSize: 38))))),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(ad.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-          const SizedBox(height: 8), Text(ad.price == 'توافقی' ? ad.price : '${ad.price} تومان', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6), Text(ad.city, style: const TextStyle(color: Colors.grey, fontSize: 11)),
-        ])),
-        IconButton(onPressed: () => setState(() => saved ? favorites.remove(ad.id) : favorites.add(ad.id)), icon: Icon(saved ? Icons.favorite : Icons.favorite_border, color: saved ? Colors.red : Colors.grey)),
-      ]))));
+    return Card(
+      color: Colors.white,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(13),
+        side: const BorderSide(color: Color(0xFFE9EEEE)),
+      ),
+      child: InkWell(
+        onTap: () => _detail(ad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 6,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(
+                    color: const Color(0xFFEAF2F0),
+                    child: ad.imageUrl != null && ad.imageUrl!.isNotEmpty
+                        ? Image.network(
+                            ad.imageUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Center(child: Text(emoji, style: const TextStyle(fontSize: 42))),
+                          )
+                        : Center(child: Text(emoji, style: const TextStyle(fontSize: 42))),
+                  ),
+                  Positioned(
+                    top: 3,
+                    left: 3,
+                    child: Material(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => setState(() => saved ? favorites.remove(ad.id) : favorites.add(ad.id)),
+                        icon: Icon(saved ? Icons.favorite : Icons.favorite_border, size: 19, color: saved ? Colors.red : ink),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 5,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(9, 8, 9, 7),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(ad.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, height: 1.35)),
+                    const Spacer(),
+                    Text(ad.price == 'توافقی' ? ad.price : '${ad.price} تومان', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: ink)),
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      const Icon(Icons.location_on_outlined, size: 12, color: Colors.grey),
+                      const SizedBox(width: 2),
+                      Expanded(child: Text(ad.city, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.grey))),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _favorites() => ListView(padding: const EdgeInsets.all(16), children: [
