@@ -71,8 +71,8 @@ class BazaarinoApp extends StatelessWidget {
 
 class Ad {
   final String id, title, description, price, city, category, createdAt;
-  final String? imageUrl;
-  const Ad({required this.id, required this.title, required this.description, required this.price, required this.city, required this.category, required this.createdAt, this.imageUrl});
+  final String? imageUrl, sellerId, sellerPhone;
+  const Ad({required this.id, required this.title, required this.description, required this.price, required this.city, required this.category, required this.createdAt, this.imageUrl, this.sellerId, this.sellerPhone});
   factory Ad.fromMap(Map<String, dynamic> row) => Ad(
     id: row['id'].toString(),
     title: (row['title'] ?? '').toString(),
@@ -82,6 +82,8 @@ class Ad {
     category: (row['category'] ?? '').toString(),
     createdAt: (row['created_at'] ?? '').toString(),
     imageUrl: row['image_url']?.toString(),
+    sellerId: row['seller_id']?.toString(),
+    sellerPhone: row['seller_phone']?.toString(),
   );
 }
 
@@ -115,7 +117,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _loadAds() async {
     if (mounted) setState(() { loading = true; loadError = null; });
     try {
-      final rows = await _withNetworkRetry(() => db.from('listings').select('id,title,description,price,category,city,status,created_at,image_url').eq('status', 'approved').order('created_at', ascending: false));
+      final rows = await _withNetworkRetry(() => db.from('listings').select('id,title,description,price,category,city,status,created_at,image_url,seller_id,seller_phone').eq('status', 'approved').order('created_at', ascending: false));
       if (!mounted) return;
       setState(() { ads = (rows as List).map((e) => Ad.fromMap(Map<String, dynamic>.from(e))).toList(); loading = false; });
     } catch (e) {
@@ -126,7 +128,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_home(), _favorites(), const Center(child: Text('گفتگوها به‌زودی فعال می‌شوند.')), _profile()];
+    final pages = [_home(), _favorites(), _chatPage(), _profile()];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -214,18 +216,92 @@ class _HomePageState extends State<HomePage> {
     if (favorites.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(30), child: Text('هنوز آگهی‌ای نشان نکرده‌اید.'))),
   ]);
 
-  Widget _profile() => ListView(padding: const EdgeInsets.all(18), children: const [
-    CircleAvatar(radius: 38, backgroundColor: Color(0xFFDDF3EE), child: Icon(Icons.person, size: 42, color: brand)),
-    SizedBox(height: 12), Center(child: Text('حساب کاربری بازارینو', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
-    SizedBox(height: 20), Card(color: Colors.white, elevation: 0, child: ListTile(leading: Icon(Icons.verified_user_outlined, color: brand), title: Text('آگهی‌ها پس از تأیید مدیر منتشر می‌شوند.'))),
-  ]);
+  Widget _profile() {
+    final user = db.auth.currentUser;
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      const CircleAvatar(radius: 38, backgroundColor: Color(0xFFDDF3EE), child: Icon(Icons.person, size: 42, color: brand)),
+      const SizedBox(height: 12),
+      Center(child: Text(user?.email ?? 'حساب کاربری بازارینو', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
+      const SizedBox(height: 18),
+      if (user == null)
+        Card(color: Colors.white, child: ListTile(leading: const Icon(Icons.login, color: brand), title: const Text('ورود یا ثبت‌نام'), subtitle: const Text('برای ثبت آگهی و گفت‌وگو وارد شوید.'), onTap: _authDialog))
+      else ...[
+        Card(color: Colors.white, child: ListTile(leading: const Icon(Icons.verified_user_outlined, color: brand), title: const Text('حساب شما فعال است'), subtitle: Text(user.email ?? ''))),
+        Card(color: Colors.white, child: ListTile(leading: const Icon(Icons.phone, color: brand), title: const Text('شماره تماس ثبت‌شده'), subtitle: const Text('شماره در آگهی‌های شما نمایش داده می‌شود.'))),
+        FilledButton.tonal(onPressed: () async { await db.auth.signOut(); if (mounted) setState(() {}); }, child: const Text('خروج از حساب')),
+      ],
+      const Card(color: Colors.white, child: ListTile(leading: Icon(Icons.verified_user_outlined, color: brand), title: Text('آگهی‌ها پس از تأیید مدیر منتشر می‌شوند.'))),
+    ]);
+  }
+
+  Future<void> _authDialog() async {
+    final email = TextEditingController(), password = TextEditingController();
+    bool register = false, busy = false;
+    String? error;
+    await showDialog(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(title: Text(register ? 'ثبت‌نام در بازارینو' : 'ورود به بازارینو'), content: SizedBox(width: 340, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'ایمیل')),
+        const SizedBox(height: 10),
+        TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'رمز عبور (حداقل ۶ کاراکتر)')),
+        if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.red))),
+      ])), actions: [
+        TextButton(onPressed: busy ? null : () => refresh(() { register = !register; error = null; }), child: Text(register ? 'قبلاً حساب دارم' : 'ساخت حساب جدید')),
+        FilledButton(onPressed: busy ? null : () async {
+          if (!email.text.contains('@') || password.text.length < 6) { refresh(() => error = 'ایمیل معتبر و رمز حداقل ۶ کاراکتری وارد کنید.'); return; }
+          refresh(() { busy = true; error = null; });
+          try {
+            if (register) {
+              final result = await db.auth.signUp(email: email.text.trim(), password: password.text);
+              if (result.user != null && result.session == null) { refresh(() { busy = false; error = 'ثبت‌نام انجام شد؛ ایمیل را برای تأیید حساب بررسی کنید، سپس وارد شوید.'; }); return; }
+            } else {
+              await db.auth.signInWithPassword(email: email.text.trim(), password: password.text);
+            }
+            if (ctx.mounted) Navigator.pop(ctx);
+            if (mounted) setState(() {});
+          } catch (e) { refresh(() { busy = false; error = 'ورود/ثبت‌نام ناموفق بود: $e'; }); }
+        }, child: Text(busy ? 'لطفاً صبر کنید…' : (register ? 'ثبت‌نام' : 'ورود'))),
+      ],
+    )));
+    email.dispose(); password.dispose();
+  }
+
+  Widget _chatPage() {
+    final user = db.auth.currentUser;
+    if (user == null) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Icon(Icons.chat_bubble_outline, size: 42, color: brand),
+      const SizedBox(height: 10), const Text('برای گفت‌وگو ابتدا وارد حساب شوید.'),
+      const SizedBox(height: 8), FilledButton(onPressed: _authDialog, child: const Text('ورود / ثبت‌نام')),
+    ]));
+    return FutureBuilder<List<dynamic>>(
+      future: db.from('conversations').select('id,listing_id,buyer_id,seller_id,updated_at').or('buyer_id.eq.${user.id},seller_id.eq.${user.id}').order('updated_at', ascending: false),
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (snap.hasError) return Center(child: Padding(padding: const EdgeInsets.all(20), child: Text('گفت‌وگوها در دسترس نیستند. ابتدا اسکریپت راه‌اندازی بازارینو را در Supabase اجرا کنید.\n${snap.error}', textAlign: TextAlign.center)));
+        final items = snap.data ?? [];
+        if (items.isEmpty) return const Center(child: Text('هنوز گفت‌وگویی ندارید. برای شروع، یک آگهی را باز کنید.'));
+        return ListView(children: items.map((item) => ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text('گفت‌وگو درباره آگهی ${item['listing_id']}'), subtitle: const Text('برای مشاهده پیام‌ها بزنید'), onTap: () => _chatRoom(item['id'].toString(), item['listing_id'].toString()))).toList());
+      },
+    );
+  }
+
+  Future<void> _chatRoom(String conversationId, String listingId) async {
+    final controller = TextEditingController();
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => _ChatRoomPage(db: db, conversationId: conversationId, listingId: listingId)));
+    if (mounted) setState(() {});
+    controller.dispose();
+  }
 
   void _detail(Ad ad) => showModalBottomSheet(context: context, isScrollControlled: true, builder: (_) => Directionality(textDirection: TextDirection.rtl, child: Padding(padding: const EdgeInsets.all(22), child: Wrap(children: [
     Text(ad.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
     const SizedBox(height: 12), Text(ad.price == 'توافقی' ? ad.price : '${ad.price} تومان', style: const TextStyle(fontWeight: FontWeight.bold, color: brand, fontSize: 17)),
     const SizedBox(height: 8), Text('${ad.category} • ${ad.city}'),
     const SizedBox(height: 14), Text(ad.description.isEmpty ? 'توضیحی ثبت نشده است.' : ad.description),
-    const SizedBox(height: 22), SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))),
+    const SizedBox(height: 12),
+    if (ad.sellerPhone != null && ad.sellerPhone!.isNotEmpty) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.phone, color: brand), title: const Text('شماره تماس فروشنده'), subtitle: Text(ad.sellerPhone!), onTap: () => messengerKey.currentState?.showSnackBar(const SnackBar(content: Text('شماره تماس را از روی آگهی مشاهده کنید.')))),
+    const SizedBox(height: 10),
+    if (db.auth.currentUser != null && ad.sellerId != null && ad.sellerId != db.auth.currentUser!.id) SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () async { try { final user = db.auth.currentUser!; final existing = await db.from('conversations').select('id').eq('listing_id', ad.id).eq('buyer_id', user.id).eq('seller_id', ad.sellerId!).maybeSingle(); final row = existing ?? await db.from('conversations').insert({'listing_id': ad.id, 'buyer_id': user.id, 'seller_id': ad.sellerId}).select('id').single(); if (context.mounted) { Navigator.pop(context); await _chatRoom(row['id'].toString(), ad.id); } } catch (e) { messengerKey.currentState?.showSnackBar(SnackBar(content: Text('شروع گفت‌وگو ناموفق بود: $e'))); } }, icon: const Icon(Icons.chat), label: const Text('پیام به فروشنده'))),
+    const SizedBox(height: 18), SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))),
   ]))));
 
   String _digits(String value) {
@@ -237,7 +313,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _newAd() {
-    final title = TextEditingController(), description = TextEditingController(), price = TextEditingController(), city = TextEditingController();
+    final title = TextEditingController(), description = TextEditingController(), price = TextEditingController(), city = TextEditingController(), phone = TextEditingController();
     XFile? selectedImage;
     String selected = 'خانه';
     bool saving = false;
@@ -253,6 +329,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 10), TextField(controller: description, maxLines: 3, decoration: const InputDecoration(labelText: 'توضیحات آگهی', border: OutlineInputBorder())),
           const SizedBox(height: 10), TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت به تومان (خالی = توافقی)', border: OutlineInputBorder())),
           const SizedBox(height: 10), TextField(controller: city, decoration: const InputDecoration(labelText: 'شهر *', border: OutlineInputBorder())),
+          const SizedBox(height: 10), TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره تماس فروشنده *', border: OutlineInputBorder())),
           const SizedBox(height: 10),
           StatefulBuilder(builder: (imageCtx, imageRefresh) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             OutlinedButton.icon(onPressed: saving ? null : () async { final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 78, maxWidth: 1600); if (picked != null) imageRefresh(() => selectedImage = picked); }, icon: const Icon(Icons.photo_library_outlined), label: Text(selectedImage == null ? 'انتخاب عکس آگهی' : 'عکس انتخاب شد؛ تغییر عکس')),
@@ -266,7 +343,8 @@ class _HomePageState extends State<HomePage> {
           ],
           SizedBox(width: double.infinity, child: FilledButton(
             onPressed: saving ? null : () async {
-              if (title.text.trim().isEmpty || city.text.trim().isEmpty) { refresh(() => formMessage = 'لطفاً عنوان آگهی و شهر را وارد کنید.'); return; }
+              if (db.auth.currentUser == null) { refresh(() => formMessage = 'برای ثبت آگهی ابتدا وارد حساب شوید.'); return; }
+              if (title.text.trim().isEmpty || city.text.trim().isEmpty || phone.text.trim().isEmpty) { refresh(() => formMessage = 'عنوان، شهر و شماره تماس را وارد کنید.'); return; }
               final rawPrice = _digits(price.text);
               if (rawPrice.isNotEmpty && num.tryParse(rawPrice) == null) { refresh(() => formMessage = 'قیمت را فقط با عدد وارد کنید.'); return; }
               refresh(() { saving = true; formMessage = 'در حال ارسال آگهی به سرور…'; });
@@ -286,6 +364,8 @@ class _HomePageState extends State<HomePage> {
                   'city': city.text.trim(),
                   'status': 'pending',
                   'image_url': uploadedImageUrl,
+                  'seller_id': db.auth.currentUser!.id,
+                  'seller_phone': phone.text.trim(),
                 }));
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) messengerKey.currentState?.showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, duration: Duration(seconds: 5), content: Text('آگهی ثبت شد و برای تأیید مدیر ارسال گردید.')));
@@ -301,4 +381,49 @@ class _HomePageState extends State<HomePage> {
       ),
     )));
   }
+}
+
+class _ChatRoomPage extends StatefulWidget {
+  final SupabaseClient db;
+  final String conversationId, listingId;
+  const _ChatRoomPage({required this.db, required this.conversationId, required this.listingId});
+  @override
+  State<_ChatRoomPage> createState() => _ChatRoomPageState();
+}
+class _ChatRoomPageState extends State<_ChatRoomPage> {
+  final input = TextEditingController();
+  bool sending = false;
+  Future<List<dynamic>> _messages() => widget.db.from('messages').select('id,sender_id,body,created_at').eq('conversation_id', widget.conversationId).order('created_at');
+  Future<void> _send() async {
+    final body = input.text.trim(); final user = widget.db.auth.currentUser;
+    if (body.isEmpty || user == null || sending) return;
+    setState(() => sending = true);
+    try {
+      await widget.db.from('messages').insert({'conversation_id': widget.conversationId, 'sender_id': user.id, 'body': body});
+      input.clear(); if (mounted) setState(() {});
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ارسال پیام ناموفق بود: $e'))); }
+    finally { if (mounted) setState(() => sending = false); }
+  }
+  @override
+  void dispose() { input.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: Scaffold(
+    appBar: AppBar(title: const Text('گفت‌وگو')),
+    body: Column(children: [
+      Expanded(child: FutureBuilder<List<dynamic>>(future: _messages(), builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (snap.hasError) return Center(child: Text('خطا در دریافت پیام‌ها: ${snap.error}'));
+        final rows = snap.data ?? [];
+        if (rows.isEmpty) return const Center(child: Text('اولین پیام را ارسال کنید.'));
+        return ListView(padding: const EdgeInsets.all(12), children: rows.map((m) {
+          final mine = m['sender_id'] == widget.db.auth.currentUser?.id;
+          return Align(alignment: mine ? Alignment.centerLeft : Alignment.centerRight, child: Container(margin: const EdgeInsets.symmetric(vertical: 4), padding: const EdgeInsets.all(12), constraints: const BoxConstraints(maxWidth: 280), decoration: BoxDecoration(color: mine ? const Color(0xFFDDF3EE) : Colors.white, borderRadius: BorderRadius.circular(14)), child: Text(m['body']?.toString() ?? '')));
+        }).toList());
+      })),
+      SafeArea(child: Padding(padding: const EdgeInsets.all(10), child: Row(children: [
+        Expanded(child: TextField(controller: input, textDirection: TextDirection.rtl, decoration: const InputDecoration(hintText: 'پیام خود را بنویسید', border: OutlineInputBorder()))),
+        const SizedBox(width: 8), IconButton(onPressed: sending ? null : _send, icon: const Icon(Icons.send, color: brand)),
+      ]))),
+    ]),
+  ));
 }
