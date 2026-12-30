@@ -1,96 +1,13 @@
-<!doctype html>
-<html lang="fa" dir="rtl">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>مدیریت بازارینو</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f2f6fc;color:#17233b;font-family:Tahoma,Arial,sans-serif}
-header{background:#1266d5;color:white;padding:18px 20px;font-size:21px;font-weight:bold}
-main{max-width:980px;margin:24px auto;padding:0 14px}.panel{background:white;border-radius:14px;padding:20px;box-shadow:0 4px 18px #18345b12;margin-bottom:16px}
-h2{font-size:18px;margin:0 0 16px}input{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;margin:7px 0;font:inherit}
-button{border:0;border-radius:9px;padding:11px 16px;background:#1266d5;color:white;font:inherit;cursor:pointer;margin:4px}button.red{background:#c73535}button.gray{background:#64748b}
-small,.muted{color:#64748b}.msg{margin-top:12px;color:#b42318}.hidden{display:none}.item{border:1px solid #e1e8f0;border-radius:10px;padding:14px;margin:10px 0}.item h3{margin:0 0 8px;font-size:16px}.actions{margin-top:10px}.price{font-weight:bold;color:#1266d5}
-</style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-</head><body>
-<header>بازارینو | پنل مدیریت</header><main>
-<section class="panel" id="login">
-<h2>ورود مدیر</h2><p class="muted">با ایمیل و رمز عبور حساب مدیر وارد شوید.</p>
-<input id="email" type="email" placeholder="ایمیل مدیر">
-<input id="password" type="password" placeholder="رمز عبور">
-<button id="loginBtn">ورود به پنل</button>
-<button id="forgotBtn" class="gray">ارسال لینک تنظیم رمز جدید</button>
-<div id="loginMsg" class="msg"></div>
-</section>
-<section class="panel hidden" id="resetPanel">
-<h2>تنظیم رمز عبور جدید</h2>
-<p class="muted">رمز جدید را وارد کنید و ذخیره را بزنید.</p>
-<input id="newPassword" type="password" placeholder="رمز عبور جدید (حداقل ۶ کاراکتر)">
-<button id="savePasswordBtn">ذخیره رمز جدید</button>
-<div id="resetMsg" class="msg"></div>
-</section>
-<section class="panel hidden" id="dashboard">
-<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>مدیریت آگهی‌ها</h2><button class="gray" id="logoutBtn">خروج</button></div>
-<p class="muted">آگهی‌های در انتظار بررسی</p><div id="listings">در حال دریافت آگهی‌ها…</div>
-</section></main>
-<script>
-const SUPABASE_URL='https://zodqhbufcpralbjkdmwu.supabase.co';
-const SUPABASE_KEY='sb_publishable_ZJvHz7f9tn3ZEQrTlVwOhQ_QVotywpp';
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-const $=id=>document.getElementById(id);
-function message(t){$('loginMsg').textContent=t}
-async function checkAdmin(){
- const {data:{user}}=await db.auth.getUser();
- if(!user)return;
- const {data,error}=await db.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();
- if(error){message('خطای بررسی مدیر: '+error.message+' (کد: '+(error.code||'نامشخص')+')');return}
- if(!data){message('این حساب دسترسی مدیر ندارد.');return}
- $('login').classList.add('hidden');$('dashboard').classList.remove('hidden');loadListings();
-}
-$('loginBtn').onclick=async()=>{
- message('');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
- if(error){message('خطای ورود: '+error.message);return} await checkAdmin();
-};
-$('forgotBtn').onclick=async()=>{
- const email=$('email').value.trim();
- if(!email){message('ابتدا ایمیل حساب مدیر را وارد کنید.');return}
- message('در حال ارسال لینک…');
- const redirectTo='https://wwwsaeid0774-maxf.github.io/bazaarino/';
- const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});
- if(error){message('خطا در ارسال لینک: '+error.message);return}
- message('لینک تنظیم رمز جدید ارسال شد. ایمیل تازه را باز کنید.');
-};
-$('savePasswordBtn').onclick=async()=>{
- const password=$('newPassword').value;
- if(password.length<6){$('resetMsg').textContent='رمز باید حداقل ۶ کاراکتر باشد.';return}
- const {error}=await db.auth.updateUser({password});
- if(error){$('resetMsg').textContent='خطا: '+error.message;return}
- $('resetMsg').textContent='رمز جدید ذخیره شد. اکنون می‌توانید وارد شوید.';
- $('resetPanel').classList.add('hidden');$('login').classList.remove('hidden');
-};
-db.auth.onAuthStateChange((event,session)=>{
- if(event==='PASSWORD_RECOVERY'){
-  $('login').classList.add('hidden');$('resetPanel').classList.remove('hidden');
- }
-});
-$('logoutBtn').onclick=async()=>{await db.auth.signOut();$('dashboard').classList.add('hidden');$('login').classList.remove('hidden');};
-async function loadListings(){
- $('listings').textContent='در حال دریافت…';
- const {data,error}=await db.from('listings').select('id,title,description,price,category,city,status,created_at').order('created_at',{ascending:false});
- if(error){$('listings').textContent='دریافت آگهی‌ها ناموفق بود. سیاست‌های دسترسی مدیر را بررسی کنید.';return}
- if(!data.length){$('listings').textContent='هنوز آگهی‌ای ثبت نشده است.';return}
- $('listings').innerHTML='';
- data.forEach(x=>{
-  const el=document.createElement('article');el.className='item';
-  const h=document.createElement('h3');h.textContent=x.title||'بدون عنوان';el.appendChild(h);
-  const p=document.createElement('p');p.textContent=(x.description||'')+' | '+(x.city||'');el.appendChild(p);
-  const meta=document.createElement('p');meta.className='price';meta.textContent=(x.price??'توافقی')+' | وضعیت: '+(x.status||'نامشخص');el.appendChild(meta);
-  const actions=document.createElement('div');actions.className='actions';
-  if(x.status==='pending'){actions.append(makeButton('تأیید','approved',x.id),makeButton('رد آگهی','rejected',x.id))}
-  actions.appendChild(makeDelete(x.id));el.appendChild(actions);$('listings').appendChild(el);
- });
-}
-function makeButton(label,status,id){const b=document.createElement('button');b.textContent=label;b.onclick=async()=>{const {error}=await db.from('listings').update({status}).eq('id',id);if(error)alert('عملیات انجام نشد؛ دسترسی مدیر را بررسی کنید.');else loadListings()};return b}
-function makeDelete(id){const b=document.createElement('button');b.textContent='حذف';b.className='red';b.onclick=async()=>{if(!confirm('این آگهی حذف شود؟'))return;const {error}=await db.from('listings').delete().eq('id',id);if(error)alert('حذف انجام نشد؛ دسترسی مدیر را بررسی کنید.');else loadListings()};return b}
-db.auth.getSession().then(({data})=>{if(data.session)checkAdmin()});
-</script></body></html>
+مدیریت بازارینو
+بازارینو | پنل مدیریت
+ورود مدیر
+با ایمیل و رمز عبور حساب مدیر وارد شوید.
+ورود به پنل
+ارسال لینک تنظیم رمز جدید
+تنظیم رمز عبور جدید
+رمز جدید را وارد کنید و ذخیره را بزنید.
+ذخیره رمز جدید
+مدیریت آگهی‌ها
+خروج
+آگهی‌های در انتظار بررسی
+در حال دریافت آگهی‌ها…
