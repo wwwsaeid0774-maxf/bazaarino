@@ -34,6 +34,42 @@ jobs:
       - name: Generate Android platform files
         run: flutter create . --platforms=android
 
+      - name: Configure release APK signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/bazaarino-release.jks" -storepass changeit -keypass changeit -alias bazaarino -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Bazaarino, OU=Android, O=Bazaarino, L=NA, ST=NA, C=US"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/build.gradle.kts')
+          if not p.exists():
+              raise SystemExit('Expected android/app/build.gradle.kts was not generated')
+          s = p.read_text()
+          if 'signingConfigs.create("bazaarinoRelease")' not in s:
+              marker = '    buildTypes {'
+              block = '''    signingConfigs {
+                  create("bazaarinoRelease") {
+                      storeFile = file(System.getenv("RUNNER_TEMP") + "/bazaarino-release.jks")
+                      storePassword = "changeit"
+                      keyAlias = "bazaarino"
+                      keyPassword = "changeit"
+                  }
+              }
+
+          '''
+              if marker not in s:
+                  raise SystemExit('Could not locate buildTypes block in generated Gradle file')
+              s = s.replace(marker, block + marker, 1)
+          release_marker = '        release {'
+          if release_marker not in s:
+              raise SystemExit('Could not locate release build type')
+          start = s.index(release_marker) + len(release_marker)
+          if 'signingConfig = signingConfigs.getByName("bazaarinoRelease")' not in s:
+              s = s[:start] + '\n            signingConfig = signingConfigs.getByName("bazaarinoRelease")' + s[start:]
+          p.write_text(s)
+          print('Release signing configuration added')
+          PY
+
       - name: Add internet permission for release app
         run: |
           python3 - <<'PY'
@@ -53,9 +89,19 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Upload APK
+      - name: Verify APK signature with Android apksigner
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          "$APKSIGNER" verify --verbose "$APK" | grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true'
+
+      - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: bazaarino-android-apk
+          name: bazaarino-android-apk-v2
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
