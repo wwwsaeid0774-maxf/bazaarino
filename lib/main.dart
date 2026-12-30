@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:image_picker/image_picker.dart';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -6,6 +11,40 @@ const ink = Color(0xFF243238);
 const supabaseUrl = 'https://zodqhbufcpralbjkdmwu.supabase.co';
 const supabaseAnonKey = 'sb_publishable_ZJvHz7f9tn3ZEQrTlVwOhQ_QVotywpp';
 final messengerKey = GlobalKey<ScaffoldMessengerState>();
+
+// خطاهای موقت شبکه و TLS را بدون غیرفعال‌کردن اعتبارسنجی گواهی دوباره امتحان می‌کند.
+Future<T> _withNetworkRetry<T>(Future<T> Function() action) async {
+  Object? lastError;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await action().timeout(const Duration(seconds: 25));
+    } on HandshakeException catch (e) {
+      lastError = e;
+    } on SocketException catch (e) {
+      lastError = e;
+    } on TimeoutException catch (e) {
+      lastError = e;
+    }
+    if (attempt < 2) {
+      await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
+    }
+  }
+  throw lastError ?? Exception('Network request failed');
+}
+
+String _friendlyNetworkError(Object error) {
+  final value = error.toString().toLowerCase();
+  if (error is HandshakeException || value.contains('handshakeexception') || value.contains('handshake')) {
+    return 'اتصال امن به سرور Supabase برقرار نشد. اینترنت را عوض کنید یا VPN مطمئن را روشن کنید و دوباره بزنید. گواهی امنیتی برنامه غیرفعال نشده است.';
+  }
+  if (error is SocketException || value.contains('socketexception')) {
+    return 'سرور در دسترس نیست. اتصال اینترنت یا VPN را بررسی کنید و دوباره تلاش کنید.';
+  }
+  if (error is TimeoutException || value.contains('timeout')) {
+    return 'پاسخ سرور دیر رسید. اینترنت را بررسی کنید و دوباره تلاش کنید.';
+  }
+  return 'ثبت آگهی انجام نشد: $error';
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,7 +71,8 @@ class BazaarinoApp extends StatelessWidget {
 
 class Ad {
   final String id, title, description, price, city, category, createdAt;
-  const Ad({required this.id, required this.title, required this.description, required this.price, required this.city, required this.category, required this.createdAt});
+  final String? imageUrl;
+  const Ad({required this.id, required this.title, required this.description, required this.price, required this.city, required this.category, required this.createdAt, this.imageUrl});
   factory Ad.fromMap(Map<String, dynamic> row) => Ad(
     id: row['id'].toString(),
     title: (row['title'] ?? '').toString(),
@@ -41,6 +81,7 @@ class Ad {
     city: (row['city'] ?? '').toString(),
     category: (row['category'] ?? '').toString(),
     createdAt: (row['created_at'] ?? '').toString(),
+    imageUrl: row['image_url']?.toString(),
   );
 }
 
@@ -74,7 +115,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _loadAds() async {
     if (mounted) setState(() { loading = true; loadError = null; });
     try {
-      final rows = await db.from('listings').select('id,title,description,price,category,city,status,created_at').eq('status', 'approved').order('created_at', ascending: false);
+      final rows = await _withNetworkRetry(() => db.from('listings').select('id,title,description,price,category,city,status,created_at,image_url').eq('status', 'approved').order('created_at', ascending: false));
       if (!mounted) return;
       setState(() { ads = (rows as List).map((e) => Ad.fromMap(Map<String, dynamic>.from(e))).toList(); loading = false; });
     } catch (e) {
@@ -156,7 +197,7 @@ class _HomePageState extends State<HomePage> {
     final emoji = categories.where((c) => c.$1 == ad.category).map((c) => c.$2).firstOrNull ?? '📦';
     return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 10), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () => _detail(ad), child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-        Container(width: 84, height: 84, decoration: BoxDecoration(color: const Color(0xFFE6F2EF), borderRadius: BorderRadius.circular(12)), child: Center(child: Text(emoji, style: const TextStyle(fontSize: 38)))),
+        ClipRRect(borderRadius: BorderRadius.circular(12), child: Container(width: 84, height: 84, color: const Color(0xFFE6F2EF), child: ad.imageUrl != null && ad.imageUrl!.isNotEmpty ? Image.network(ad.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: Text(emoji, style: const TextStyle(fontSize: 38)))) : Center(child: Text(emoji, style: const TextStyle(fontSize: 38))))),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(ad.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
@@ -197,6 +238,7 @@ class _HomePageState extends State<HomePage> {
 
   void _newAd() {
     final title = TextEditingController(), description = TextEditingController(), price = TextEditingController(), city = TextEditingController();
+    XFile? selectedImage;
     String selected = 'خانه';
     bool saving = false;
     String? formMessage;
@@ -212,6 +254,11 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 10), TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت به تومان (خالی = توافقی)', border: OutlineInputBorder())),
           const SizedBox(height: 10), TextField(controller: city, decoration: const InputDecoration(labelText: 'شهر *', border: OutlineInputBorder())),
           const SizedBox(height: 10),
+          StatefulBuilder(builder: (imageCtx, imageRefresh) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            OutlinedButton.icon(onPressed: saving ? null : () async { final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 78, maxWidth: 1600); if (picked != null) imageRefresh(() => selectedImage = picked); }, icon: const Icon(Icons.photo_library_outlined), label: Text(selectedImage == null ? 'انتخاب عکس آگهی' : 'عکس انتخاب شد؛ تغییر عکس')),
+            if (selectedImage != null) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(selectedImage!.path), height: 130, width: double.infinity, fit: BoxFit.cover))),
+          ])),
+          const SizedBox(height: 10),
           DropdownButtonFormField<String>(value: selected, decoration: const InputDecoration(labelText: 'دسته‌بندی'), items: categories.map((c) => DropdownMenuItem(value: c.$1, child: Text(c.$1))).toList(), onChanged: (v) => refresh(() => selected = v ?? 'خانه')),
           const SizedBox(height: 16),
           if (formMessage != null) ...[
@@ -224,19 +271,28 @@ class _HomePageState extends State<HomePage> {
               if (rawPrice.isNotEmpty && num.tryParse(rawPrice) == null) { refresh(() => formMessage = 'قیمت را فقط با عدد وارد کنید.'); return; }
               refresh(() { saving = true; formMessage = 'در حال ارسال آگهی به سرور…'; });
               try {
-                await db.from('listings').insert({
+                String? uploadedImageUrl;
+                if (selectedImage != null) {
+                  final ext = selectedImage!.name.contains('.') ? selectedImage!.name.split('.').last.toLowerCase() : 'jpg';
+                  final path = 'ads/${DateTime.now().microsecondsSinceEpoch}.$ext';
+                  await _withNetworkRetry(() => db.storage.from('ad-images').upload(path, File(selectedImage!.path), fileOptions: const FileOptions(upsert: false)));
+                  uploadedImageUrl = db.storage.from('ad-images').getPublicUrl(path);
+                }
+                await _withNetworkRetry(() => db.from('listings').insert({
                   'title': title.text.trim(),
                   'description': description.text.trim(),
                   'price': rawPrice.isEmpty ? null : num.parse(rawPrice),
                   'category': selected,
                   'city': city.text.trim(),
                   'status': 'pending',
-                }).timeout(const Duration(seconds: 20));
+                  'image_url': uploadedImageUrl,
+                }));
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) messengerKey.currentState?.showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, duration: Duration(seconds: 5), content: Text('آگهی ثبت شد و برای تأیید مدیر ارسال گردید.')));
               } catch (e) {
-                refresh(() { saving = false; formMessage = 'ثبت انجام نشد: $e'; });
-                messengerKey.currentState?.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 12), content: Text('ثبت آگهی انجام نشد. جزئیات: $e'), action: SnackBarAction(label: 'باشه', onPressed: () {})));
+                final friendly = _friendlyNetworkError(e);
+                refresh(() { saving = false; formMessage = friendly; });
+                messengerKey.currentState?.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 12), content: Text(friendly), action: SnackBarAction(label: 'باشه', onPressed: () {})));
               }
             },
             child: Text(saving ? 'در حال ثبت…' : 'ارسال برای بررسی'),
