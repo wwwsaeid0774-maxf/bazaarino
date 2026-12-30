@@ -1,13 +1,85 @@
-مدیریت بازارینو
-بازارینو | پنل مدیریت
-ورود مدیر
-با ایمیل و رمز عبور حساب مدیر وارد شوید.
-ورود به پنل
-ارسال لینک تنظیم رمز جدید
-تنظیم رمز عبور جدید
-رمز جدید را وارد کنید و ذخیره را بزنید.
-ذخیره رمز جدید
-مدیریت آگهی‌ها
-خروج
-آگهی‌های در انتظار بررسی
-در حال دریافت آگهی‌ها…
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پنل مدیریت بازارینو</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--p:#16a085;--ink:#20343a;--muted:#718087;--bg:#f3f7f6;--line:#e4ece9;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif}
+button,input,textarea,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:var(--p);color:white;font-weight:700}
+button.secondary{background:#e8f3f0;color:#167c68}button.danger{background:#fff0ef;color:#c0392b}button.ghost{background:#eef2f1;color:#40545a}
+input,textarea,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);outline-color:var(--p)}
+label{display:block;font-size:13px;font-weight:700;margin:10px 0 6px}
+.top{background:#fff;border-bottom:1px solid var(--line);padding:14px 20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5}
+.brand{font-size:20px;font-weight:900}.brand span{color:var(--p)}.wrap{max-width:1250px;margin:auto;padding:20px}
+.login{max-width:420px;margin:9vh auto;background:white;padding:26px;border-radius:18px;box-shadow:0 12px 40px #18352b12}
+.layout{display:grid;grid-template-columns:220px 1fr;gap:18px}.side{background:white;border:1px solid var(--line);border-radius:16px;padding:12px;height:max-content;position:sticky;top:78px}
+.nav{display:block;width:100%;text-align:right;background:transparent;color:var(--ink);margin:3px 0;padding:12px}.nav.active,.nav:hover{background:#e9f6f2;color:#087e68}
+main{min-width:0}.head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}.head h2{margin:0;font-size:21px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}.stat,.panel{background:white;border:1px solid var(--line);border-radius:15px;padding:16px}.stat small{color:var(--muted)}.stat strong{display:block;font-size:26px;margin-top:8px}
+.panel{margin-bottom:14px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:right;padding:12px 9px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted);background:#fafcfb}
+.tablewrap{overflow:auto}.pill{display:inline-block;padding:5px 9px;border-radius:30px;background:#edf5f2;color:#167c68;font-size:12px}
+.muted{color:var(--muted);font-size:13px}.hidden{display:none!important}.msg{padding:10px;border-radius:10px;background:#edf7f4;color:#167c68;margin:10px 0}.error{background:#fff0ef;color:#b83228}
+.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{padding:7px 9px;font-size:12px}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}.item h4{margin:0 0 6px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.side{position:static;display:grid;grid-template-columns:repeat(2,1fr)}.cards{grid-template-columns:repeat(2,1fr)}.wrap{padding:12px}.top{padding:12px}.grid2{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header class="top"><div class="brand">بازارینو <span>مدیریت</span></div><div class="row"><span id="who" class="muted"></span><button id="logout" class="ghost hidden" onclick="logout()">خروج</button></div></header>
+<section id="login" class="login"><h2>ورود مدیر</h2><p class="muted">با ایمیل و رمز عبور حساب مدیر وارد شوید.</p><label>ایمیل</label><input id="email" type="email" autocomplete="username"><label>رمز عبور</label><input id="password" type="password" autocomplete="current-password"><button style="width:100%;margin-top:16px" onclick="login()">ورود به پنل</button><div id="loginMsg"></div></section>
+<div id="app" class="wrap hidden"><div class="layout"><aside class="side">
+<button class="nav active" data-page="dashboard" onclick="showPage('dashboard')">▦ داشبورد</button>
+<button class="nav" data-page="ads" onclick="showPage('ads')">▤ مدیریت آگهی‌ها</button>
+<button class="nav" data-page="users" onclick="showPage('users')">♙ مدیریت کاربران</button>
+<button class="nav" data-page="categories" onclick="showPage('categories')">▦ دسته‌بندی‌ها</button>
+<button class="nav" data-page="banners" onclick="showPage('banners')">▧ بنرهای صفحه اصلی</button>
+<button class="nav" data-page="appearance" onclick="showPage('appearance')">◐ ظاهر برنامه</button>
+<button class="nav" data-page="settings" onclick="showPage('settings')">⚙ تنظیمات و قوانین</button>
+</aside><main>
+<section id="dashboard" class="page"><div class="head"><h2>داشبورد</h2><button class="secondary" onclick="refreshAll()">به‌روزرسانی</button></div><div class="cards">
+<div class="stat"><small>کل آگهی‌ها</small><strong id="sAds">—</strong></div><div class="stat"><small>در انتظار بررسی</small><strong id="sPending">—</strong></div><div class="stat"><small>کاربران</small><strong id="sUsers">—</strong></div><div class="stat"><small>آگهی‌های تأییدشده</small><strong id="sApproved">—</strong></div></div><div class="panel"><h3>خوش آمدید</h3><p class="muted">از منوی کنار صفحه، آگهی‌ها، کاربران، دسته‌بندی‌ها، بنرها و تنظیمات بازارینو را مدیریت کنید.</p></div></section>
+<section id="ads" class="page hidden"><div class="head"><h2>مدیریت آگهی‌ها</h2><button onclick="loadAds()">بارگذاری مجدد</button></div><div class="panel"><div class="row"><select id="adFilter" onchange="loadAds()"><option value="all">همه آگهی‌ها</option><option value="pending">در انتظار بررسی</option><option value="approved">تأییدشده</option><option value="rejected">ردشده</option></select></div><div id="adsList" class="tablewrap">در حال دریافت…</div></div></section>
+<section id="users" class="page hidden"><div class="head"><h2>مدیریت کاربران</h2><button onclick="loadUsers()">بارگذاری مجدد</button></div><div class="panel"><p class="muted">مسدودسازی از این بخش در پروفایل مدیریتی ثبت می‌شود. برای اعمال محدودیت ورود در اپ نیز باید کنترل وضعیت حساب در نسخه اندروید فعال باشد.</p><div id="usersList" class="tablewrap">در حال دریافت…</div></div></section>
+<section id="categories" class="page hidden"><div class="head"><h2>مدیریت دسته‌بندی‌ها</h2></div><div class="panel"><div class="grid2"><div><label>نام دسته‌بندی</label><input id="catName" placeholder="مثلاً لوازم دیجیتال"></div><div><label>ایموجی</label><input id="catEmoji" value="📦" maxlength="8"></div></div><label>ترتیب نمایش</label><input id="catOrder" type="number" value="10"><button style="margin-top:12px" onclick="addCategory()">افزودن دسته‌بندی</button></div><div class="panel" id="catsList">در حال دریافت…</div></section>
+<section id="banners" class="page hidden"><div class="head"><h2>بنرهای صفحه اصلی</h2></div><div class="panel"><label>عنوان بنر</label><input id="banTitle"><label>توضیح کوتاه</label><input id="banSubtitle"><label>آدرس تصویر (URL)</label><input id="banImage" placeholder="https://..."><label>لینک مقصد (اختیاری)</label><input id="banTarget"><button style="margin-top:12px" onclick="addBanner()">ثبت بنر</button></div><div class="panel" id="bannersList">در حال دریافت…</div></section>
+<section id="appearance" class="page hidden"><div class="head"><h2>ظاهر برنامه</h2></div><div class="panel"><p class="muted">این مقادیر در تنظیمات سرور ذخیره می‌شوند. برای نمایش خودکار آن‌ها در اپ اندروید، نسخه اپ باید تنظیمات سرور را بخواند.</p><div class="grid2"><div><label>رنگ اصلی (HEX)</label><input id="primaryColor" value="#16A085"></div><div><label>رنگ پس‌زمینه (HEX)</label><input id="backgroundColor" value="#F6F8F8"></div></div><label>عنوان برنامه</label><input id="appTitle" value="بازارینو"><label>متن زیرعنوان صفحه اصلی</label><input id="appSubtitle" value="خرید و فروش آسان"><button style="margin-top:12px" onclick="saveAppearance()">ذخیره ظاهر</button></div></section>
+<section id="settings" class="page hidden"><div class="head"><h2>تنظیمات و قوانین</h2></div><div class="panel"><label>شماره تماس پشتیبانی</label><input id="supportPhone"><label>ایمیل پشتیبانی</label><input id="supportEmail"><label>قوانین و توضیحات برنامه</label><textarea id="rulesText" rows="6"></textarea><button style="margin-top:12px" onclick="saveSettings()">ذخیره تنظیمات</button></div></section>
+<div id="notice"></div></main></div></div>
+<script>
+const URL='https://zodqhbufcpralbjkdmwu.supabase.co';
+const KEY='sb_publishable_ZJvHz7f9tn3ZEQrTlVwOhQ_QVotywpp';
+const db=window.supabase.createClient(URL,KEY);
+const $=id=>document.getElementById(id);
+function note(t,err=false){$('notice').innerHTML='<div class="msg '+(err?'error':'')+'">'+esc(t)+'</div>';window.scrollTo(0,0)}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function login(){ $('loginMsg').textContent='در حال ورود…';const {data,error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){$('loginMsg').textContent=error.message;return}await boot()}
+async function logout(){await db.auth.signOut();$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden')}
+async function boot(){const {data:{user}}=await db.auth.getUser();if(!user)return;const {data:admin,error}=await db.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();if(error||!admin){await db.auth.signOut();$('loginMsg').textContent='این حساب دسترسی مدیر ندارد. ابتدا شناسه کاربر را در جدول admin_users ثبت کنید.';return}
+$('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');$('who').textContent=user.email||'';await refreshAll()}
+async function refreshAll(){await Promise.all([stats(),loadAds(),loadUsers(),loadCategories(),loadBanners(),loadSettings()])}
+async function stats(){const [a,p,u,ok]=await Promise.all([db.from('listings').select('id',{count:'exact',head:true}),db.from('listings').select('id',{count:'exact',head:true}).eq('status','pending'),db.from('marketplace_profiles').select('user_id',{count:'exact',head:true}),db.from('listings').select('id',{count:'exact',head:true}).eq('status','approved')]);$('sAds').textContent=a.count??'—';$('sPending').textContent=p.count??'—';$('sUsers').textContent=u.count??'—';$('sApproved').textContent=ok.count??'—'}
+function showPage(id){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(id).classList.remove('hidden');document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===id))}
+async function loadAds(){const f=$('adFilter').value;let q=db.from('listings').select('id,title,price,city,category,status,created_at,seller_phone').order('created_at',{ascending:false}).limit(150);if(f!=='all')q=q.eq('status',f);const {data,error}=await q;if(error){$('adsList').textContent=error.message;return}if(!data?.length){$('adsList').textContent='آگهی‌ای پیدا نشد.';return}
+$('adsList').innerHTML='<table><thead><tr><th>عنوان</th><th>قیمت</th><th>شهر</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>'+data.map(x=>'<tr><td>'+esc(x.title)+'</td><td>'+esc(x.price)+'</td><td>'+esc(x.city)+'</td><td><span class="pill">'+esc(x.status)+'</span></td><td class="actions"><button onclick="setAd(\''+esc(x.id)+'\',\'approved\')">تأیید</button><button class="secondary" onclick="setAd(\''+esc(x.id)+'\',\'rejected\')">رد</button><button class="danger" onclick="deleteAd(\''+esc(x.id)+'\')">حذف</button></td></tr>').join('')+'</tbody></table>'}
+async function setAd(id,status){const {error}=await db.from('listings').update({status}).eq('id',id);if(error)note(error.message,true);else{note('وضعیت آگهی تغییر کرد.');await loadAds();await stats()}}
+async function deleteAd(id){if(!confirm('این آگهی حذف شود؟'))return;const {error}=await db.from('listings').delete().eq('id',id);if(error)note(error.message,true);else{note('آگهی حذف شد.');await loadAds();await stats()}}
+async function loadUsers(){const {data,error}=await db.from('marketplace_profiles').select('*').order('created_at',{ascending:false}).limit(200);if(error){$('usersList').textContent=error.message;return}if(!data?.length){$('usersList').textContent='هنوز کاربری ثبت نشده است.';return}
+$('usersList').innerHTML='<table><thead><tr><th>ایمیل</th><th>شماره</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>'+data.map(u=>'<tr><td>'+esc(u.email)+'</td><td>'+esc(u.phone)+'</td><td>'+ (u.is_blocked?'مسدود':'فعال')+'</td><td><button class="'+(u.is_blocked?'secondary':'danger')+'" onclick="toggleUser(\''+u.user_id+'\','+(!u.is_blocked)+')">'+(u.is_blocked?'رفع مسدودی':'مسدودسازی')+'</button></td></tr>').join('')+'</tbody></table>'}
+async function toggleUser(id,blocked){const {error}=await db.from('marketplace_profiles').update({is_blocked:blocked}).eq('user_id',id);if(error)note(error.message,true);else{note('وضعیت کاربر ثبت شد. برای اعمال محدودیت در اپ، بررسی وضعیت مسدودی باید در نسخه اندروید نیز فعال شود.');loadUsers()}}
+async function loadCategories(){const {data,error}=await db.from('marketplace_categories').select('*').order('sort_order');if(error){$('catsList').textContent=error.message;return}$('catsList').innerHTML=(data||[]).map(c=>'<div class="item row"><strong>'+esc(c.emoji)+' '+esc(c.name)+'</strong><span class="muted">ترتیب: '+c.sort_order+'</span><span class="muted">'+(c.is_active?'فعال':'غیرفعال')+'</span><span style="margin-right:auto" class="actions"><button class="secondary" onclick="toggleCat('+c.id+','+(!c.is_active)+')">'+(c.is_active?'غیرفعال‌کردن':'فعال‌کردن')+'</button><button class="danger" onclick="deleteCat('+c.id+')">حذف</button></span></div>').join('')||'دسته‌بندی‌ای وجود ندارد.'}
+async function addCategory(){const name=$('catName').value.trim();if(!name)return note('نام دسته‌بندی را وارد کنید.',true);const {error}=await db.from('marketplace_categories').insert({name,emoji:$('catEmoji').value||'📦',sort_order:Number($('catOrder').value)||0});if(error)note(error.message,true);else{$('catName').value='';note('دسته‌بندی افزوده شد.');loadCategories()}}
+async function toggleCat(id,v){const {error}=await db.from('marketplace_categories').update({is_active:v}).eq('id',id);if(error)note(error.message,true);else loadCategories()}
+async function deleteCat(id){if(!confirm('دسته‌بندی حذف شود؟'))return;const {error}=await db.from('marketplace_categories').delete().eq('id',id);if(error)note(error.message,true);else loadCategories()}
+async function loadBanners(){const {data,error}=await db.from('marketplace_banners').select('*').order('sort_order');if(error){$('bannersList').textContent=error.message;return}$('bannersList').innerHTML=(data||[]).map(b=>'<div class="item"><h4>'+esc(b.title)+'</h4><p class="muted">'+esc(b.subtitle)+' · '+(b.is_active?'فعال':'غیرفعال')+'</p><div class="actions"><button class="secondary" onclick="toggleBanner('+b.id+','+(!b.is_active)+')">'+(b.is_active?'غیرفعال‌کردن':'فعال‌کردن')+'</button><button class="danger" onclick="deleteBanner('+b.id+')">حذف</button></div></div>').join('')||'هنوز بنری ثبت نشده است.'}
+async function addBanner(){const title=$('banTitle').value.trim();if(!title)return note('عنوان بنر را وارد کنید.',true);const {error}=await db.from('marketplace_banners').insert({title,subtitle:$('banSubtitle').value,image_url:$('banImage').value,target_url:$('banTarget').value});if(error)note(error.message,true);else{note('بنر ثبت شد.');['banTitle','banSubtitle','banImage','banTarget'].forEach(x=>$(x).value='');loadBanners()}}
+async function toggleBanner(id,v){const {error}=await db.from('marketplace_banners').update({is_active:v}).eq('id',id);if(error)note(error.message,true);else loadBanners()}
+async function deleteBanner(id){if(!confirm('بنر حذف شود؟'))return;const {error}=await db.from('marketplace_banners').delete().eq('id',id);if(error)note(error.message,true);else loadBanners()}
+async function getSetting(key){const {data}=await db.from('marketplace_settings').select('value').eq('key',key).maybeSingle();return data?.value||{}}
+async function putSetting(key,value){const {error}=await db.from('marketplace_settings').upsert({key,value,updated_at:new Date().toISOString()});if(error)note(error.message,true);else note('تنظیمات ذخیره شد.')}
+async function loadSettings(){const [a,c,r]=await Promise.all([getSetting('appearance'),getSetting('contact'),getSetting('rules')]);$('primaryColor').value=a.primaryColor||'#16A085';$('backgroundColor').value=a.backgroundColor||'#F6F8F8';$('appTitle').value=a.title||'بازارینو';$('appSubtitle').value=a.subtitle||'خرید و فروش آسان';$('supportPhone').value=c.phone||'';$('supportEmail').value=c.email||'';$('rulesText').value=r.text||''}
+async function saveAppearance(){await putSetting('appearance',{primaryColor:$('primaryColor').value,backgroundColor:$('backgroundColor').value,title:$('appTitle').value,subtitle:$('appSubtitle').value})}
+async function saveSettings(){await Promise.all([putSetting('contact',{phone:$('supportPhone').value,email:$('supportEmail').value}),putSetting('rules',{text:$('rulesText').value})])}
+db.auth.getSession().then(({data})=>{if(data.session)boot()});
+</script></body></html>
