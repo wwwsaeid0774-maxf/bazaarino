@@ -330,7 +330,7 @@ class _HomePageState extends State<HomePage> {
           } catch (e) { refresh(() { busy = false; error = 'ورود/ثبت‌نام ناموفق بود: $e'; }); }
         }, child: Text(busy ? 'لطفاً صبر کنید…' : (register ? 'ثبت‌نام' : 'ورود'))),
       ],
-    )));
+    ))));
     email.dispose(); password.dispose();
   }
 
