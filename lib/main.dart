@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'support_page.dart';
 
 const brand = Color(0xFF16A085);
 const ink = Color(0xFF243238);
@@ -135,7 +136,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_home(), _favorites(), _chatPage(), _profile()];
+    final pages = [_home(), _favorites(), _chatPage(), _profile(), const SupportPage()];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -162,6 +163,7 @@ class _HomePageState extends State<HomePage> {
             NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'نشان‌شده'),
             NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'گفتگو'),
             NavigationDestination(icon: Icon(Icons.person_outline), label: 'حساب من'),
+            NavigationDestination(icon: Icon(Icons.support_agent_outlined), label: 'پشتیبانی'),
           ],
         ),
       ),
