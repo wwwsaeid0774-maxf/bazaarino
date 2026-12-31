@@ -43,7 +43,7 @@ jobs:
           import re
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
-          package_id = "com.example.bazaarino"
+          package_id = "ir.bazaarino.market"
           s = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{package_id}"', s, count=1)
           s = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{package_id}"', s, count=1)
           p.write_text(s)
@@ -77,13 +77,13 @@ jobs:
           TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$TOOLS/apksigner" verify --verbose "$APK" | grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true'
-          "$TOOLS/aapt" dump badging "$APK" | grep -q "package: name='com.example.bazaarino'"
+          "$TOOLS/aapt" dump badging "$APK" | grep -q "package: name='ir.bazaarino.market'"
           sha256sum "$APK" | tee build/app/outputs/flutter-apk/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Bazaarino-Android-temporary-install
+          name: Bazaarino-Android-safe-install
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/SHA256SUMS.txt
