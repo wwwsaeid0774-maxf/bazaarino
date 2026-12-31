@@ -70,15 +70,16 @@ class BazaarinoApp extends StatelessWidget {
 }
 
 class Ad {
-  final String id, title, description, price, city, category, createdAt;
+  final String id, title, description, price, city, province, category, createdAt;
   final String? imageUrl, sellerId, sellerPhone;
-  const Ad({required this.id, required this.title, required this.description, required this.price, required this.city, required this.category, required this.createdAt, this.imageUrl, this.sellerId, this.sellerPhone});
+  const Ad({required this.id, required this.title, required this.description, required this.price, required this.city, required this.province, required this.category, required this.createdAt, this.imageUrl, this.sellerId, this.sellerPhone});
   factory Ad.fromMap(Map<String, dynamic> row) => Ad(
     id: row['id'].toString(),
     title: (row['title'] ?? '').toString(),
     description: (row['description'] ?? '').toString(),
     price: (row['price'] ?? 'توافقی').toString(),
     city: (row['city'] ?? '').toString(),
+    province: (row['province'] ?? '').toString(),
     category: (row['category'] ?? '').toString(),
     createdAt: (row['created_at'] ?? '').toString(),
     imageUrl: row['image_url']?.toString(),
@@ -86,6 +87,10 @@ class Ad {
     sellerPhone: row['seller_phone']?.toString(),
   );
 }
+
+const iranProvinces = [
+  'آذربایجان شرقی','آذربایجان غربی','اردبیل','اصفهان','البرز','ایلام','بوشهر','تهران','چهارمحال و بختیاری','خراسان جنوبی','خراسان رضوی','خراسان شمالی','خوزستان','زنجان','سمنان','سیستان و بلوچستان','فارس','قزوین','قم','کردستان','کرمان','کرمانشاه','کهگیلویه و بویراحمد','گلستان','گیلان','لرستان','مازندران','مرکزی','هرمزگان','همدان','یزد'
+];
 
 const categories = [
   ('خودرو', '🚘'), ('املاک', '🏠'), ('موبایل', '📱'), ('خانه', '🛋️'),
@@ -102,6 +107,8 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   String query = '';
   String category = 'همه';
+  String selectedProvince = 'همه ایران';
+  String selectedCity = 'همه شهرها';
   bool loading = true;
   String? loadError;
   List<Ad> ads = [];
@@ -117,7 +124,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _loadAds() async {
     if (mounted) setState(() { loading = true; loadError = null; });
     try {
-      final rows = await _withNetworkRetry(() => db.from('listings').select('id,title,description,price,category,city,status,created_at,image_url,seller_id,seller_phone').eq('status', 'approved').order('created_at', ascending: false));
+      final rows = await _withNetworkRetry(() => db.from('listings').select('id,title,description,price,category,city,province,status,created_at,image_url,seller_id,seller_phone').eq('status', 'approved').order('created_at', ascending: false));
       if (!mounted) return;
       setState(() { ads = (rows as List).map((e) => Ad.fromMap(Map<String, dynamic>.from(e))).toList(); loading = false; });
     } catch (e) {
@@ -139,7 +146,8 @@ class _HomePageState extends State<HomePage> {
           const Spacer(),
           const Icon(Icons.location_on_outlined),
           const SizedBox(width: 4),
-          const Text('همه شهرها', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          Text(selectedProvince == 'همه ایران' ? selectedCity : '$selectedCity، $selectedProvince', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          InkWell(onTap: _chooseLocation, child: const Padding(padding: EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: Icon(Icons.tune, size: 18))),
         ])),
         body: pages[tab],
         floatingActionButton: tab == 0 ? FloatingActionButton.extended(
@@ -160,10 +168,52 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _chooseLocation() async {
+    String province = selectedProvince;
+    String city = selectedCity;
+    await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+      final cities = ads
+          .where((a) => province == 'همه ایران' || a.province == province)
+          .map((a) => a.city)
+          .where((v) => v.trim().isNotEmpty)
+          .toSet()
+          .toList()..sort();
+      if (city != 'همه شهرها' && !cities.contains(city)) city = 'همه شهرها';
+      return Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
+        title: const Text('انتخاب محدوده آگهی‌ها'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: province,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'استان'),
+            items: [const DropdownMenuItem(value: 'همه ایران', child: Text('همه استان‌ها')),...iranProvinces.map((p) => DropdownMenuItem(value: p, child: Text(p)))],
+            onChanged: (v) => refresh(() { province = v ?? 'همه ایران'; city = 'همه شهرها'; }),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: city,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'شهر (از شهرهای دارای آگهی)'),
+            items: [const DropdownMenuItem(value: 'همه شهرها', child: Text('همه شهرها')),...cities.map((c) => DropdownMenuItem(value: c, child: Text(c)))],
+            onChanged: (v) => refresh(() => city = v ?? 'همه شهرها'),
+          ),
+          const SizedBox(height: 8),
+          const Text('برای انتخاب هر شهر، ابتدا حداقل یک آگهی از آن شهر باید ثبت شده باشد.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+        ]),
+        actions: [
+          TextButton(onPressed: () { refresh(() { province = 'همه ایران'; city = 'همه شهرها'; }); }, child: const Text('همه ایران')),
+          FilledButton(onPressed: () { setState(() { selectedProvince = province; selectedCity = city; }); Navigator.pop(ctx); }, child: const Text('اعمال محدوده')),
+        ],
+      ));
+    }));
+  }
+
   Widget _home() {
     final visible = ads.where((a) =>
       (category == 'همه' || a.category == category) &&
-      ('${a.title} ${a.city} ${a.category}'.toLowerCase().contains(query.toLowerCase()))
+      (selectedProvince == 'همه ایران' || a.province == selectedProvince) &&
+      (selectedCity == 'همه شهرها' || a.city == selectedCity) &&
+      ('${a.title} ${a.city} ${a.province} ${a.category}'.toLowerCase().contains(query.toLowerCase()))
     ).toList();
     return RefreshIndicator(onRefresh: _loadAds, child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 90), children: [
       TextField(
@@ -171,6 +221,8 @@ class _HomePageState extends State<HomePage> {
         onChanged: (v) => setState(() => query = v),
         decoration: InputDecoration(hintText: 'جستجو در آگهی‌ها', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
       ),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(onPressed: _chooseLocation, icon: const Icon(Icons.location_on_outlined), label: Text(selectedProvince == 'همه ایران' ? 'نمایش آگهی‌ها در $selectedCity' : '$selectedCity، $selectedProvince')),
       const SizedBox(height: 18),
       const Text('دسته‌بندی‌ها', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),
@@ -363,7 +415,7 @@ class _HomePageState extends State<HomePage> {
   void _detail(Ad ad) => showModalBottomSheet(context: context, isScrollControlled: true, builder: (_) => Directionality(textDirection: TextDirection.rtl, child: Padding(padding: const EdgeInsets.all(22), child: Wrap(children: [
     Text(ad.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
     const SizedBox(height: 12), Text(ad.price == 'توافقی' ? ad.price : '${ad.price} تومان', style: const TextStyle(fontWeight: FontWeight.bold, color: brand, fontSize: 17)),
-    const SizedBox(height: 8), Text('${ad.category} • ${ad.city}'),
+    const SizedBox(height: 8), Text('${ad.category} • ${ad.city}${ad.province.isNotEmpty ? '، ${ad.province}' : ''}'),
     const SizedBox(height: 14), Text(ad.description.isEmpty ? 'توضیحی ثبت نشده است.' : ad.description),
     const SizedBox(height: 12),
     if (ad.sellerPhone != null && ad.sellerPhone!.isNotEmpty) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.phone, color: brand), title: const Text('شماره تماس فروشنده'), subtitle: Text(ad.sellerPhone!), onTap: () => messengerKey.currentState?.showSnackBar(const SnackBar(content: Text('شماره تماس را از روی آگهی مشاهده کنید.')))),
@@ -382,6 +434,7 @@ class _HomePageState extends State<HomePage> {
 
   void _newAd() {
     final title = TextEditingController(), description = TextEditingController(), price = TextEditingController(), city = TextEditingController(), phone = TextEditingController();
+    String province = iranProvinces.first;
     XFile? selectedImage;
     String selected = 'خانه';
     bool saving = false;
@@ -396,7 +449,9 @@ class _HomePageState extends State<HomePage> {
           TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان آگهی *', border: OutlineInputBorder())),
           const SizedBox(height: 10), TextField(controller: description, maxLines: 3, decoration: const InputDecoration(labelText: 'توضیحات آگهی', border: OutlineInputBorder())),
           const SizedBox(height: 10), TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت به تومان (خالی = توافقی)', border: OutlineInputBorder())),
-          const SizedBox(height: 10), TextField(controller: city, decoration: const InputDecoration(labelText: 'شهر *', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(value: province, isExpanded: true, decoration: const InputDecoration(labelText: 'استان *', border: OutlineInputBorder()), items: iranProvinces.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(), onChanged: (v) => refresh(() => province = v ?? iranProvinces.first)),
+          const SizedBox(height: 10), TextField(controller: city, decoration: const InputDecoration(labelText: 'شهر *', hintText: 'نام شهر را وارد کنید', border: OutlineInputBorder())), 
           const SizedBox(height: 10), TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره تماس فروشنده *', border: OutlineInputBorder())),
           const SizedBox(height: 10),
           StatefulBuilder(builder: (imageCtx, imageRefresh) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -430,6 +485,7 @@ class _HomePageState extends State<HomePage> {
                   'price': rawPrice.isEmpty ? null : num.parse(rawPrice),
                   'category': selected,
                   'city': city.text.trim(),
+                  'province': province,
                   'status': 'pending',
                   'image_url': uploadedImageUrl,
                   'seller_id': db.auth.currentUser!.id,
