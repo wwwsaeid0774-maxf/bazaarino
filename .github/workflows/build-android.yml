@@ -41,6 +41,8 @@ jobs:
         run: flutter create . --platforms=android
 
       - name: Prepare stable release signing key
+        env:
+          BAZAARINO_KEYSTORE_PATH: ${{ runner.temp }}/bazaarino-release.jks
         shell: bash
         run: |
           set -euo pipefail
@@ -137,6 +139,8 @@ jobs:
         run: flutter pub get
 
       - name: Build release APK
+        env:
+          BAZAARINO_KEYSTORE_PATH: ${{ runner.temp }}/bazaarino-release.jks
         run: flutter build apk --release
 
       - name: Verify APK package and signature
