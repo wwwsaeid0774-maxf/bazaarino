@@ -49,6 +49,41 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Configure permanent Android release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BAZAARINO_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BAZAARINO_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BAZAARINO_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BAZAARINO_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo "Missing GitHub secret BAZAARINO_KEYSTORE_BASE64"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "Missing GitHub secret BAZAARINO_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing GitHub secret BAZAARINO_KEY_ALIAS"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Missing GitHub secret BAZAARINO_KEY_PASSWORD"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/bazaarino-release.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          signing = '''
+              signingConfigs {
+                  create("release") {
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                      storeFile = file("bazaarino-release.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                  }
+              }
+          '''
+          if 'create("release")' not in s:
+              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                        'signingConfig = signingConfigs.getByName("release")')
+          p.write_text(s)
+          PY
+
       - name: Add internet permission
         run: |
           python3 - <<'PY'
@@ -63,9 +98,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      # Flutter uses its generated debug key to sign this release build.
-      # This is a temporary installable build; a permanent release keystore
-      # must be configured before publishing updates over an existing install.
       - name: Build release APK
         run: flutter build apk --release
 
