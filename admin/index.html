@@ -38,6 +38,7 @@ table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:right
 <button class="nav" data-page="banners" onclick="showPage('banners')">▧ بنرهای صفحه اصلی</button>
 <button class="nav" data-page="appearance" onclick="showPage('appearance')">◐ ظاهر برنامه</button>
 <button class="nav" data-page="settings" onclick="showPage('settings')">⚙ تنظیمات و قوانین</button>
+<button class="nav" data-page="support" onclick="showPage('support')">✉ پشتیبانی کاربران</button>
 </aside><main>
 <section id="dashboard" class="page"><div class="head"><h2>داشبورد</h2><button class="secondary" onclick="refreshAll()">به‌روزرسانی</button></div><div class="cards">
 <div class="stat"><small>کل آگهی‌ها</small><strong id="sAds">—</strong></div><div class="stat"><small>در انتظار بررسی</small><strong id="sPending">—</strong></div><div class="stat"><small>کاربران</small><strong id="sUsers">—</strong></div><div class="stat"><small>آگهی‌های تأییدشده</small><strong id="sApproved">—</strong></div></div><div class="panel"><h3>خوش آمدید</h3><p class="muted">از منوی کنار صفحه، آگهی‌ها، کاربران، دسته‌بندی‌ها، بنرها و تنظیمات بازارینو را مدیریت کنید.</p></div></section>
@@ -47,6 +48,7 @@ table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:right
 <section id="banners" class="page hidden"><div class="head"><h2>بنرهای صفحه اصلی</h2></div><div class="panel"><label>عنوان بنر</label><input id="banTitle"><label>توضیح کوتاه</label><input id="banSubtitle"><label>آدرس تصویر (URL)</label><input id="banImage" placeholder="https://..."><label>لینک مقصد (اختیاری)</label><input id="banTarget"><button style="margin-top:12px" onclick="addBanner()">ثبت بنر</button></div><div class="panel" id="bannersList">در حال دریافت…</div></section>
 <section id="appearance" class="page hidden"><div class="head"><h2>ظاهر برنامه</h2></div><div class="panel"><p class="muted">این مقادیر در تنظیمات سرور ذخیره می‌شوند. برای نمایش خودکار آن‌ها در اپ اندروید، نسخه اپ باید تنظیمات سرور را بخواند.</p><div class="grid2"><div><label>رنگ اصلی (HEX)</label><input id="primaryColor" value="#16A085"></div><div><label>رنگ پس‌زمینه (HEX)</label><input id="backgroundColor" value="#F6F8F8"></div></div><label>عنوان برنامه</label><input id="appTitle" value="بازارینو"><label>متن زیرعنوان صفحه اصلی</label><input id="appSubtitle" value="خرید و فروش آسان"><button style="margin-top:12px" onclick="saveAppearance()">ذخیره ظاهر</button></div></section>
 <section id="settings" class="page hidden"><div class="head"><h2>تنظیمات و قوانین</h2></div><div class="panel"><label>شماره تماس پشتیبانی</label><input id="supportPhone"><label>ایمیل پشتیبانی</label><input id="supportEmail"><label>قوانین و توضیحات برنامه</label><textarea id="rulesText" rows="6"></textarea><button style="margin-top:12px" onclick="saveSettings()">ذخیره تنظیمات</button></div></section>
+<section id="support" class="page hidden"><div class="head"><h2>پشتیبانی کاربران</h2><button onclick="loadSupportTickets()">به‌روزرسانی درخواست‌ها</button></div><div class="panel"><p class="muted">درخواست‌های همه کاربران، حتی بدون ثبت‌نام، در این بخش نمایش داده می‌شوند.</p><div id="supportList">در حال دریافت…</div></div><div id="supportConversation" class="panel hidden"></div></section>
 <div id="notice"></div></main></div></div>
 <script>
 const SUPABASE_URL='https://zodqhbufcpralbjkdmwu.supabase.co';
@@ -63,7 +65,7 @@ async function boot(){const {data:{user}}=await db.auth.getUser();if(!user)retur
 $('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');$('who').textContent=user.email||'';await refreshAll()}
 async function refreshAll(){await Promise.all([stats(),loadAds(),loadUsers(),loadCategories(),loadBanners(),loadSettings()])}
 async function stats(){const [a,p,u,ok]=await Promise.all([db.from('listings').select('id',{count:'exact',head:true}),db.from('listings').select('id',{count:'exact',head:true}).eq('status','pending'),db.from('marketplace_profiles').select('user_id',{count:'exact',head:true}),db.from('listings').select('id',{count:'exact',head:true}).eq('status','approved')]);$('sAds').textContent=a.count??'—';$('sPending').textContent=p.count??'—';$('sUsers').textContent=u.count??'—';$('sApproved').textContent=ok.count??'—'}
-function showPage(id){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(id).classList.remove('hidden');document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===id))}
+function showPage(id){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(id).classList.remove('hidden');document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===id));if(id==='support')loadSupportTickets()}
 async function loadAds(){const f=$('adFilter').value;let q=db.from('listings').select('id,title,price,city,province,category,status,created_at').order('created_at',{ascending:false}).limit(150);if(f!=='all')q=q.eq('status',f);const {data,error}=await q;if(error){$('adsList').textContent=error.message;return}if(!data?.length){$('adsList').textContent='آگهی‌ای پیدا نشد.';return}
 $('adsList').innerHTML='<table><thead><tr><th>عنوان</th><th>قیمت</th><th>شهر</th><th>استان</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>'+data.map(x=>'<tr><td>'+esc(x.title)+'</td><td>'+esc(x.price)+'</td><td>'+esc(x.city)+'</td><td>'+esc(x.province||'—')+'</td><td><span class="pill">'+esc(x.status)+'</span></td><td class="actions"><button onclick="setAd(\''+esc(x.id)+'\',\'approved\')">تأیید</button><button class="secondary" onclick="setAd(\''+esc(x.id)+'\',\'rejected\')">رد</button><button class="danger" onclick="deleteAd(\''+esc(x.id)+'\')">حذف</button></td></tr>').join('')+'</tbody></table>'}
 async function setAd(id,status){const {error}=await db.from('listings').update({status}).eq('id',id);if(error)note(error.message,true);else{note('وضعیت آگهی تغییر کرد.');await loadAds();await stats()}}
@@ -84,5 +86,45 @@ async function putSetting(key,value){const {error}=await db.from('marketplace_se
 async function loadSettings(){const [a,c,r]=await Promise.all([getSetting('appearance'),getSetting('contact'),getSetting('rules')]);$('primaryColor').value=a.primaryColor||'#16A085';$('backgroundColor').value=a.backgroundColor||'#F6F8F8';$('appTitle').value=a.title||'بازارینو';$('appSubtitle').value=a.subtitle||'خرید و فروش آسان';$('supportPhone').value=c.phone||'';$('supportEmail').value=c.email||'';$('rulesText').value=r.text||''}
 async function saveAppearance(){await putSetting('appearance',{primaryColor:$('primaryColor').value,backgroundColor:$('backgroundColor').value,title:$('appTitle').value,subtitle:$('appSubtitle').value})}
 async function saveSettings(){await Promise.all([putSetting('contact',{phone:$('supportPhone').value,email:$('supportEmail').value}),putSetting('rules',{text:$('rulesText').value})])}
+
+let selectedSupportTicket=null;
+async function loadSupportTickets(){
+ $('supportList').textContent='در حال دریافت درخواست‌ها…';
+ const {data,error}=await db.rpc('support_admin_list');
+ if(error){$('supportList').textContent='خطا: '+error.message;return}
+ if(!data||!data.length){$('supportList').textContent='هنوز درخواست پشتیبانی ثبت نشده است.';return}
+ $('supportList').innerHTML='<div class="tablewrap"><table><thead><tr><th>نام</th><th>راه ارتباطی</th><th>موضوع</th><th>وضعیت</th><th>آخرین پیام</th><th>عملیات</th></tr></thead><tbody>'+
+ data.map(t=>'<tr><td>'+esc(t.name)+'</td><td>'+esc(t.contact)+'</td><td>'+esc(t.subject)+'</td><td><span class="pill">'+(t.status==='open'?'باز':'بسته')+'</span></td><td>'+esc(new Date(t.last_message_at).toLocaleString('fa-IR'))+'</td><td><button class="support-open" data-id="'+esc(t.id)+'">مشاهده و پاسخ</button></td></tr>').join('')+
+ '</tbody></table></div>';
+ document.querySelectorAll('.support-open').forEach(b=>b.addEventListener('click',()=>openSupportTicket(b.dataset.id)));
+}
+async function openSupportTicket(id){
+ selectedSupportTicket=id;
+ const box=$('supportConversation');box.classList.remove('hidden');box.textContent='در حال دریافت گفتگو…';
+ const {data,error}=await db.rpc('support_admin_get',{p_ticket_id:id});
+ if(error){box.textContent='خطا: '+error.message;return}
+ const t=data.ticket||{}, messages=data.messages||[];
+ box.innerHTML='<div class="head"><h3>'+esc(t.subject||'درخواست پشتیبانی')+'</h3><span class="pill">'+(t.status==='open'?'باز':'بسته')+'</span></div>'+
+ '<p class="muted">نام: '+esc(t.name)+' | تماس: '+esc(t.contact)+'</p>'+
+ '<div>'+messages.map(m=>'<div class="item"><strong>'+(m.sender_role==='admin'?'پشتیبانی بازارینو':'کاربر')+'</strong><p style="white-space:pre-wrap">'+esc(m.body)+'</p><small class="muted">'+esc(new Date(m.created_at).toLocaleString('fa-IR'))+'</small></div>').join('')+'</div>'+
+ (t.status==='open'?'<label>پاسخ شما</label><textarea id="supportReplyText" rows="4" placeholder="متن پاسخ را بنویسید…"></textarea><div class="row" style="margin-top:10px"><button id="supportSendReply">ارسال پاسخ</button><button id="supportCloseTicket" class="danger">بستن درخواست</button></div>':'<p class="muted">این درخواست بسته شده است.</p>');
+ if(t.status==='open'){
+  $('supportSendReply').addEventListener('click',sendSupportReply);
+  $('supportCloseTicket').addEventListener('click',closeSupportTicket);
+ }
+}
+async function sendSupportReply(){
+ const body=$('supportReplyText')?.value.trim();if(!body)return note('متن پاسخ را بنویسید.',true);
+ const {error}=await db.rpc('support_admin_reply',{p_ticket_id:selectedSupportTicket,p_body:body});
+ if(error)return note(error.message,true);
+ note('پاسخ برای کاربر ثبت شد.');await openSupportTicket(selectedSupportTicket);await loadSupportTickets();
+}
+async function closeSupportTicket(){
+ if(!selectedSupportTicket||!confirm('این درخواست بسته شود؟'))return;
+ const {error}=await db.rpc('support_admin_close',{p_ticket_id:selectedSupportTicket});
+ if(error)return note(error.message,true);
+ note('درخواست بسته شد.');await openSupportTicket(selectedSupportTicket);await loadSupportTickets();
+}
+
 window.addEventListener('load',()=>{try{if(window.supabase){getDb().auth.getSession().then(({data})=>{if(data.session)boot()}).catch(e=>{$('loginMsg').className='msg error';$('loginMsg').textContent='خطای بررسی نشست: '+e.message})}}catch(e){$('loginMsg').className='msg error';$('loginMsg').textContent=e.message}});
 </script></body></html>
