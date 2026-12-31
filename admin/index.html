@@ -49,10 +49,10 @@ table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:right
 <section id="settings" class="page hidden"><div class="head"><h2>تنظیمات و قوانین</h2></div><div class="panel"><label>شماره تماس پشتیبانی</label><input id="supportPhone"><label>ایمیل پشتیبانی</label><input id="supportEmail"><label>قوانین و توضیحات برنامه</label><textarea id="rulesText" rows="6"></textarea><button style="margin-top:12px" onclick="saveSettings()">ذخیره تنظیمات</button></div></section>
 <div id="notice"></div></main></div></div>
 <script>
-const URL='https://zodqhbufcpralbjkdmwu.supabase.co';
+const SUPABASE_URL='https://zodqhbufcpralbjkdmwu.supabase.co';
 const KEY='sb_publishable_ZJvHz7f9tn3ZEQrTlVwOhQ_QVotywpp';
 let db=null;
-function getDb(){if(!window.supabase||!window.supabase.createClient)throw new Error('کتابخانه Supabase بارگذاری نشده؛ اتصال اینترنت را بررسی کنید.');if(!db)db=window.supabase.createClient(URL,KEY);return db;}
+function getDb(){if(!window.supabase||!window.supabase.createClient)throw new Error('کتابخانه Supabase بارگذاری نشده؛ اتصال اینترنت را بررسی کنید.');if(!db)db=window.supabase.createClient(SUPABASE_URL,KEY);return db;}
 const $=id=>document.getElementById(id);
 function note(t,err=false){$('notice').innerHTML='<div class="msg '+(err?'error':'')+'">'+esc(t)+'</div>';window.scrollTo(0,0)}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
