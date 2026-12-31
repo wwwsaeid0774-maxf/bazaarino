@@ -34,34 +34,7 @@ jobs:
       - name: Generate Android platform files
         run: flutter create . --platforms=android
 
-      - name: Prepare stable release signing key
-        shell: bash
-        env:
-          BAZAARINO_KEYSTORE_BASE64: \${{ secrets.BAZAARINO_KEYSTORE_BASE64 }}
-          BAZAARINO_KEYSTORE_PASSWORD: \${{ secrets.BAZAARINO_KEYSTORE_PASSWORD }}
-          BAZAARINO_KEY_ALIAS: \${{ secrets.BAZAARINO_KEY_ALIAS }}
-          BAZAARINO_KEY_PASSWORD: \${{ secrets.BAZAARINO_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for name in BAZAARINO_KEYSTORE_BASE64 BAZAARINO_KEYSTORE_PASSWORD BAZAARINO_KEY_ALIAS BAZAARINO_KEY_PASSWORD; do
-            if [[ -z "\${!name:-}" ]]; then
-              echo "::error::Missing GitHub Actions secret: $name"
-              exit 1
-            fi
-          done
-          KEYSTORE_PATH="$RUNNER_TEMP/bazaarino-release.jks"
-          printf '%s' "$BAZAARINO_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          test -s "$KEYSTORE_PATH"
-          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$BAZAARINO_KEYSTORE_PASSWORD" -alias "$BAZAARINO_KEY_ALIAS" >/dev/null
-          {
-            echo "BAZAARINO_KEYSTORE_PATH=$KEYSTORE_PATH"
-            echo "BAZAARINO_KEYSTORE_PASSWORD=$BAZAARINO_KEYSTORE_PASSWORD"
-            echo "BAZAARINO_KEY_ALIAS=$BAZAARINO_KEY_ALIAS"
-            echo "BAZAARINO_KEY_PASSWORD=$BAZAARINO_KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-          echo "Stable signing key is present and readable."
-
-      - name: Configure package ID and release signing
+      - name: Configure package ID
         shell: bash
         run: |
           set -euo pipefail
@@ -71,30 +44,9 @@ jobs:
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
           package_id = "com.example.bazaarino"
-
-          s = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{package_id}"', s, count=1)
-          s = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{package_id}"', s, count=1)
-
-          create = '''        create("bazaarinoRelease") {
-                  storeFile = file(System.getenv("BAZAARINO_KEYSTORE_PATH"))
-                  storePassword = System.getenv("BAZAARINO_KEYSTORE_PASSWORD")
-                  keyAlias = System.getenv("BAZAARINO_KEY_ALIAS")
-                  keyPassword = System.getenv("BAZAARINO_KEY_PASSWORD")
-              }
-          '''
-          if 'create("bazaarinoRelease")' not in s:
-              if "    signingConfigs {" in s:
-                  s = s.replace("    signingConfigs {", "    signingConfigs {\n" + create, 1)
-              else:
-                  s = s.replace("    buildTypes {", "    signingConfigs {\n" + create + "    }\n\n    buildTypes {", 1)
-
-          if 'signingConfig = signingConfigs.getByName("bazaarinoRelease")' not in s:
-              s = s.replace('signingConfig = signingConfigs.getByName("debug")',
-                            'signingConfig = signingConfigs.getByName("bazaarinoRelease")', 1)
+          s = re.sub(r'namespace\\s*=\\s*"[^"]+"', f'namespace = "{package_id}"', s, count=1)
+          s = re.sub(r'applicationId\\s*=\\s*"[^"]+"', f'applicationId = "{package_id}"', s, count=1)
           p.write_text(s)
-          if 'signingConfig = signingConfigs.getByName("bazaarinoRelease")' not in s:
-              raise SystemExit("Could not set stable release signing")
-          print("Package ID and stable release signing configured.")
           PY
 
       - name: Add internet permission
@@ -104,13 +56,16 @@ jobs:
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
           if "android.permission.INTERNET" not in s:
-              s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+              s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\\n    <application', 1)
               p.write_text(s)
           PY
 
       - name: Install dependencies
         run: flutter pub get
 
+      # Flutter uses its generated debug key to sign this release build.
+      # This is a temporary installable build; a permanent release keystore
+      # must be configured before publishing updates over an existing install.
       - name: Build release APK
         run: flutter build apk --release
 
@@ -128,7 +83,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Bazaarino-Android-1.0.3-stable-signed
+          name: Bazaarino-Android-temporary-install
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/SHA256SUMS.txt
