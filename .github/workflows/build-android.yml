@@ -80,6 +80,17 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" | grep -q "package: name='ir.bazaarino.market'"
           sha256sum "$APK" | tee build/app/outputs/flutter-apk/SHA256SUMS.txt
 
+      - name: Test APK installation on Android 13 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install -r build/app/outputs/flutter-apk/app-release.apk
+            adb shell pm path ir.bazaarino.market
+            adb uninstall ir.bazaarino.market
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
