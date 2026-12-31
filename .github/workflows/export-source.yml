@@ -1,0 +1,33 @@
+name: Export Bazaarino Complete Source
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/export-source.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  export-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout complete repository
+        uses: actions/checkout@v4
+      - name: Create source archive
+        run: |
+          zip -r Bazaarino-Complete-Source.zip . \
+            -x "./.git/*" \
+               "./.dart_tool/*" \
+               "./build/*" \
+               "./.github/*/node_modules/*" \
+               "./android/local.properties" \
+               "./**/.DS_Store"
+      - name: Upload source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bazaarino-Complete-Source
+          path: Bazaarino-Complete-Source.zip
+          if-no-files-found: error
+          retention-days: 90
