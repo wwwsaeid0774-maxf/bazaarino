@@ -15,6 +15,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      BAZAARINO_KEYSTORE_BASE64: ${{ secrets.BAZAARINO_KEYSTORE_BASE64 }}
+      BAZAARINO_KEYSTORE_PASSWORD: ${{ secrets.BAZAARINO_KEYSTORE_PASSWORD }}
+      BAZAARINO_KEY_ALIAS: ${{ secrets.BAZAARINO_KEY_ALIAS }}
+      BAZAARINO_KEY_PASSWORD: ${{ secrets.BAZAARINO_KEY_PASSWORD }}
+      BAZAARINO_KEYSTORE_PATH: ${{ runner.temp }}/bazaarino-release.jks
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,53 +40,64 @@ jobs:
       - name: Generate Android platform files
         run: flutter create . --platforms=android
 
-      - name: Configure release APK signing
+      - name: Prepare stable release signing key
         shell: bash
         run: |
           set -euo pipefail
-          keytool -genkeypair -v -keystore "$RUNNER_TEMP/bazaarino-release.jks" -storepass changeit -keypass changeit -alias bazaarino -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Bazaarino, OU=Android, O=Bazaarino, L=NA, ST=NA, C=US"
+          for name in BAZAARINO_KEYSTORE_BASE64 BAZAARINO_KEYSTORE_PASSWORD BAZAARINO_KEY_ALIAS BAZAARINO_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$BAZAARINO_KEYSTORE_BASE64" | base64 --decode > "$BAZAARINO_KEYSTORE_PATH"
+          test -s "$BAZAARINO_KEYSTORE_PATH"
+          keytool -list -keystore "$BAZAARINO_KEYSTORE_PATH" -storepass "$BAZAARINO_KEYSTORE_PASSWORD" -alias "$BAZAARINO_KEY_ALIAS" >/dev/null
+          echo "Stable signing key is present and readable."
+
+      - name: Configure package ID and release signing
+        shell: bash
+        run: |
+          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          p = Path('android/app/build.gradle.kts')
-          if not p.exists():
-              raise SystemExit('Expected android/app/build.gradle.kts was not generated')
+          import re
+          p = Path("android/app/build.gradle.kts")
           s = p.read_text()
-          if 'signingConfigs.create("bazaarinoRelease")' not in s:
-              marker = '    buildTypes {'
-              block = '''    signingConfigs {
-                  create("bazaarinoRelease") {
-                      storeFile = file(System.getenv("RUNNER_TEMP") + "/bazaarino-release.jks")
-                      storePassword = "changeit"
-                      keyAlias = "bazaarino"
-                      keyPassword = "changeit"
-                  }
+          package_id = "com.example.bazaarino"
+          s = re.sub(r'namespace\\s*=\\s*"[^"]+"', f'namespace = "{package_id}"', s, count=1)
+          if re.search(r'applicationId\\s*=\\s*"[^"]+"', s):
+              s = re.sub(r'applicationId\\s*=\\s*"[^"]+"', f'applicationId = "{package_id}"', s, count=1)
+          else:
+              s = re.sub(r'(defaultConfig\\s*\\{)', r'\\1\\n        applicationId = "' + package_id + r'"', s, count=1)
+          signing = '''
+              create("bazaarinoRelease") {
+                  storeFile = file(System.getenv("BAZAARINO_KEYSTORE_PATH"))
+                  storePassword = System.getenv("BAZAARINO_KEYSTORE_PASSWORD")
+                  keyAlias = System.getenv("BAZAARINO_KEY_ALIAS")
+                  keyPassword = System.getenv("BAZAARINO_KEY_PASSWORD")
               }
-
           '''
-              if marker not in s:
-                  raise SystemExit('Could not locate buildTypes block in generated Gradle file')
-              s = s.replace(marker, block + marker, 1)
-          release_marker = '        release {'
-          if release_marker not in s:
-              raise SystemExit('Could not locate release build type')
-          start = s.index(release_marker) + len(release_marker)
-          if 'signingConfig = signingConfigs.getByName("bazaarinoRelease")' not in s:
-              s = s[:start] + '\n            signingConfig = signingConfigs.getByName("bazaarinoRelease")' + s[start:]
+          if 'create("bazaarinoRelease")' not in s:
+              s = re.sub(r'(signingConfigs\\s*\\{)', r'\\1' + signing, s, count=1)
+              if 'signingConfigs {' not in s:
+                  s = re.sub(r'(buildTypes\\s*\\{)', 'signingConfigs {\\n' + signing + '\\n    }\\n\\1', s, count=1)
+          s, n = re.subn(r'(release\\s*\\{)', r'\\1\\n            signingConfig = signingConfigs.getByName("bazaarinoRelease")', s, count=1)
+          if n != 1:
+              raise SystemExit("Could not configure release signing")
           p.write_text(s)
-          print('Release signing configuration added')
+          print("Package ID and stable release signing configured.")
           PY
 
-      - name: Add internet permission for release app
+      - name: Add internet permission
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          p = Path('android/app/src/main/AndroidManifest.xml')
+          p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          permission = '    <uses-permission android:name="android.permission.INTERNET" />' + chr(10)
-          if 'android.permission.INTERNET' not in s:
-              s = s.replace('<application', permission + '    <application', 1)
+          if "android.permission.INTERNET" not in s:
+              s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\\n    <application', 1)
               p.write_text(s)
-          print('INTERNET permission verified in main Android manifest')
           PY
 
       - name: Install dependencies
@@ -89,19 +106,22 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Verify APK signature with Android apksigner
+      - name: Verify APK package and signature
         shell: bash
         run: |
           set -euo pipefail
           APK="build/app/outputs/flutter-apk/app-release.apk"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
-          "$APKSIGNER" verify --verbose "$APK" | grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true'
+          TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$TOOLS/apksigner" verify --verbose "$APK" | grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true'
+          "$TOOLS/aapt" dump badging "$APK" | grep -q "package: name='com.example.bazaarino'"
+          sha256sum "$APK" | tee build/app/outputs/flutter-apk/SHA256SUMS.txt
 
-      - name: Upload verified APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: bazaarino-android-apk-v2
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: Bazaarino-Android-1.0.3-stable-signed
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/SHA256SUMS.txt
           retention-days: 14
