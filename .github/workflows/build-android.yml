@@ -69,7 +69,9 @@ jobs:
           if re.search(r'namespace\s*=\s*"[^"]+"', s):
               s = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{package_id}"', s, count=1)
           else:
-              s = re.sub(r'(?m)^(\s*android\s*\{)', r'\1\n    namespace = "' + package_id + '"', s, count=1)
+              s, n = re.subn(r'(?m)^(\s*android\s*\{)', r'\1\n    namespace = "' + package_id + '"', s, count=1)
+              if n != 1:
+                  raise SystemExit("Could not set Android namespace")
 
           if re.search(r'applicationId\s*=\s*"[^"]+"', s):
               s = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{package_id}"', s, count=1)
@@ -78,28 +80,37 @@ jobs:
               if n != 1:
                   raise SystemExit("Could not find defaultConfig block")
 
-          signing = """    signingConfigs {
-              create("bazaarinoRelease") {
+          create_block = """        create("bazaarinoRelease") {
                   storeFile = file(System.getenv("BAZAARINO_KEYSTORE_PATH"))
                   storePassword = System.getenv("BAZAARINO_KEYSTORE_PASSWORD")
                   keyAlias = System.getenv("BAZAARINO_KEY_ALIAS")
                   keyPassword = System.getenv("BAZAARINO_KEY_PASSWORD")
               }
-          }
-
           """
           if 'create("bazaarinoRelease")' not in s:
               if re.search(r'(?m)^\s*signingConfigs\s*\{', s):
-                  s = re.sub(r'(?m)^(\s*signingConfigs\s*\{)', r'\1\n' + signing, s, count=1)
+                  s, n = re.subn(r'(?m)^(\s*signingConfigs\s*\{)', lambda m: m.group(1) + "\n" + create_block, s, count=1)
               else:
-                  s, n = re.subn(r'(?m)^(\s*)buildTypes\s*\{', signing + r'\1buildTypes {', s, count=1)
-                  if n != 1:
-                      raise SystemExit("Could not find buildTypes block")
+                  signing_block = """    signingConfigs {
+          create("bazaarinoRelease") {
+              storeFile = file(System.getenv("BAZAARINO_KEYSTORE_PATH"))
+              storePassword = System.getenv("BAZAARINO_KEYSTORE_PASSWORD")
+              keyAlias = System.getenv("BAZAARINO_KEY_ALIAS")
+              keyPassword = System.getenv("BAZAARINO_KEY_PASSWORD")
+          }
+      }
+
+      """
+                  s, n = re.subn(r'(?m)^(\s*)buildTypes\s*\{', signing_block + r'\1buildTypes {', s, count=1)
+              if n != 1:
+                  raise SystemExit("Could not add stable signing configuration")
 
           release_match = re.search(r'(?m)^(\s*)release\s*\{', s)
           if not release_match:
               raise SystemExit("Could not find release build type")
-          if re.search(r'signingConfig\s*=\s*signingConfigs\.getByName\("[^"]+"\)', s[release_match.end():]):
+          if re.search(r'signingConfig\s*=\s*signingConfigs\.getByName\("bazaarinoRelease"\)', s[release_match.end():]):
+              pass
+          elif re.search(r'signingConfig\s*=\s*signingConfigs\.getByName\("[^"]+"\)', s[release_match.end():]):
               tail = s[release_match.end():]
               tail = re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("[^"]+"\)', 'signingConfig = signingConfigs.getByName("bazaarinoRelease")', tail, count=1)
               s = s[:release_match.end()] + tail
