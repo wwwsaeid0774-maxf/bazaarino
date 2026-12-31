@@ -44,8 +44,8 @@ jobs:
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
           package_id = "com.example.bazaarino"
-          s = re.sub(r'namespace\\s*=\\s*"[^"]+"', f'namespace = "{package_id}"', s, count=1)
-          s = re.sub(r'applicationId\\s*=\\s*"[^"]+"', f'applicationId = "{package_id}"', s, count=1)
+          s = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{package_id}"', s, count=1)
+          s = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{package_id}"', s, count=1)
           p.write_text(s)
           PY
 
