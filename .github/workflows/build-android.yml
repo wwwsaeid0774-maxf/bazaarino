@@ -81,11 +81,15 @@ jobs:
           sha256sum "$APK" | tee build/app/outputs/flutter-apk/SHA256SUMS.txt
 
       - name: Test APK installation on Android 13 emulator
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
           script: |
             adb install -r build/app/outputs/flutter-apk/app-release.apk
             adb shell pm path ir.bazaarino.market
