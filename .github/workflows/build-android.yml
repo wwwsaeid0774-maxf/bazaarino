@@ -15,12 +15,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      BAZAARINO_KEYSTORE_BASE64: \${{ secrets.BAZAARINO_KEYSTORE_BASE64 }}
-      BAZAARINO_KEYSTORE_PASSWORD: \${{ secrets.BAZAARINO_KEYSTORE_PASSWORD }}
-      BAZAARINO_KEY_ALIAS: \${{ secrets.BAZAARINO_KEY_ALIAS }}
-      BAZAARINO_KEY_PASSWORD: \${{ secrets.BAZAARINO_KEY_PASSWORD }}
-      BAZAARINO_KEYSTORE_PATH: \${{ runner.temp }}/bazaarino-release.jks
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,9 +35,12 @@ jobs:
         run: flutter create . --platforms=android
 
       - name: Prepare stable release signing key
-        env:
-          BAZAARINO_KEYSTORE_PATH: ${{ runner.temp }}/bazaarino-release.jks
         shell: bash
+        env:
+          BAZAARINO_KEYSTORE_BASE64: \${{ secrets.BAZAARINO_KEYSTORE_BASE64 }}
+          BAZAARINO_KEYSTORE_PASSWORD: \${{ secrets.BAZAARINO_KEYSTORE_PASSWORD }}
+          BAZAARINO_KEY_ALIAS: \${{ secrets.BAZAARINO_KEY_ALIAS }}
+          BAZAARINO_KEY_PASSWORD: \${{ secrets.BAZAARINO_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           for name in BAZAARINO_KEYSTORE_BASE64 BAZAARINO_KEYSTORE_PASSWORD BAZAARINO_KEY_ALIAS BAZAARINO_KEY_PASSWORD; do
@@ -52,9 +49,16 @@ jobs:
               exit 1
             fi
           done
-          printf '%s' "$BAZAARINO_KEYSTORE_BASE64" | base64 --decode > "$BAZAARINO_KEYSTORE_PATH"
-          test -s "$BAZAARINO_KEYSTORE_PATH"
-          keytool -list -keystore "$BAZAARINO_KEYSTORE_PATH" -storepass "$BAZAARINO_KEYSTORE_PASSWORD" -alias "$BAZAARINO_KEY_ALIAS" >/dev/null
+          KEYSTORE_PATH="$RUNNER_TEMP/bazaarino-release.jks"
+          printf '%s' "$BAZAARINO_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$BAZAARINO_KEYSTORE_PASSWORD" -alias "$BAZAARINO_KEY_ALIAS" >/dev/null
+          {
+            echo "BAZAARINO_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "BAZAARINO_KEYSTORE_PASSWORD=$BAZAARINO_KEYSTORE_PASSWORD"
+            echo "BAZAARINO_KEY_ALIAS=$BAZAARINO_KEY_ALIAS"
+            echo "BAZAARINO_KEY_PASSWORD=$BAZAARINO_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
           echo "Stable signing key is present and readable."
 
       - name: Configure package ID and release signing
@@ -68,59 +72,28 @@ jobs:
           s = p.read_text()
           package_id = "com.example.bazaarino"
 
-          if re.search(r'namespace\s*=\s*"[^"]+"', s):
-              s = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{package_id}"', s, count=1)
-          else:
-              s, n = re.subn(r'(?m)^(\s*android\s*\{)', r'\1\n    namespace = "' + package_id + '"', s, count=1)
-              if n != 1:
-                  raise SystemExit("Could not set Android namespace")
+          s = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{package_id}"', s, count=1)
+          s = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{package_id}"', s, count=1)
 
-          if re.search(r'applicationId\s*=\s*"[^"]+"', s):
-              s = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{package_id}"', s, count=1)
-          else:
-              s, n = re.subn(r'(?m)^(\s*defaultConfig\s*\{)', r'\1\n        applicationId = "' + package_id + '"', s, count=1)
-              if n != 1:
-                  raise SystemExit("Could not find defaultConfig block")
-
-          create_block = """        create("bazaarinoRelease") {
+          create = '''        create("bazaarinoRelease") {
                   storeFile = file(System.getenv("BAZAARINO_KEYSTORE_PATH"))
                   storePassword = System.getenv("BAZAARINO_KEYSTORE_PASSWORD")
                   keyAlias = System.getenv("BAZAARINO_KEY_ALIAS")
                   keyPassword = System.getenv("BAZAARINO_KEY_PASSWORD")
               }
-          """
+          '''
           if 'create("bazaarinoRelease")' not in s:
-              if re.search(r'(?m)^\s*signingConfigs\s*\{', s):
-                  s, n = re.subn(r'(?m)^(\s*signingConfigs\s*\{)', lambda m: m.group(1) + "\n" + create_block, s, count=1)
+              if "    signingConfigs {" in s:
+                  s = s.replace("    signingConfigs {", "    signingConfigs {\n" + create, 1)
               else:
-                  signing_block = """    signingConfigs {
-          create("bazaarinoRelease") {
-              storeFile = file(System.getenv("BAZAARINO_KEYSTORE_PATH"))
-              storePassword = System.getenv("BAZAARINO_KEYSTORE_PASSWORD")
-              keyAlias = System.getenv("BAZAARINO_KEY_ALIAS")
-              keyPassword = System.getenv("BAZAARINO_KEY_PASSWORD")
-          }
-      }
+                  s = s.replace("    buildTypes {", "    signingConfigs {\n" + create + "    }\n\n    buildTypes {", 1)
 
-      """
-                  s, n = re.subn(r'(?m)^(\s*)buildTypes\s*\{', signing_block + r'\1buildTypes {', s, count=1)
-              if n != 1:
-                  raise SystemExit("Could not add stable signing configuration")
-
-          release_match = re.search(r'(?m)^(\s*)release\s*\{', s)
-          if not release_match:
-              raise SystemExit("Could not find release build type")
-          if re.search(r'signingConfig\s*=\s*signingConfigs\.getByName\("bazaarinoRelease"\)', s[release_match.end():]):
-              pass
-          elif re.search(r'signingConfig\s*=\s*signingConfigs\.getByName\("[^"]+"\)', s[release_match.end():]):
-              tail = s[release_match.end():]
-              tail = re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("[^"]+"\)', 'signingConfig = signingConfigs.getByName("bazaarinoRelease")', tail, count=1)
-              s = s[:release_match.end()] + tail
-          else:
-              pos = release_match.end()
-              s = s[:pos] + '\n            signingConfig = signingConfigs.getByName("bazaarinoRelease")' + s[pos:]
-
+          if 'signingConfig = signingConfigs.getByName("bazaarinoRelease")' not in s:
+              s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                            'signingConfig = signingConfigs.getByName("bazaarinoRelease")', 1)
           p.write_text(s)
+          if 'signingConfig = signingConfigs.getByName("bazaarinoRelease")' not in s:
+              raise SystemExit("Could not set stable release signing")
           print("Package ID and stable release signing configured.")
           PY
 
@@ -139,8 +112,6 @@ jobs:
         run: flutter pub get
 
       - name: Build release APK
-        env:
-          BAZAARINO_KEYSTORE_PATH: ${{ runner.temp }}/bazaarino-release.jks
         run: flutter build apk --release
 
       - name: Verify APK package and signature
