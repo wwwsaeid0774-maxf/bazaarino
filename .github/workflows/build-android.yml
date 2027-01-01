@@ -76,7 +76,7 @@ jobs:
               }
           """
           if 'create("release")' not in s:
-              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+              s = s.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
           s = s.replace('signingConfig = signingConfigs.getByName("debug")',
                         'signingConfig = signingConfigs.getByName("release")')
           p.write_text(s)
@@ -92,7 +92,7 @@ jobs:
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
           if "android.permission.INTERNET" not in s:
-              s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\\n    <application', 1)
+              s = s.replace("<application", '    <uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
               p.write_text(s)
           PY
 
