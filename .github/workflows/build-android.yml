@@ -138,33 +138,5 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            set -eu
-            adb wait-for-device
-
-            for i in $(seq 1 90); do
-              BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
-              if [ "$BOOTED" = "1" ]; then
-                break
-              fi
-              sleep 5
-            done
-
-            test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1"
-            adb install -r build/app/outputs/flutter-apk/app-release.apk
-            adb shell pm path ir.bazaarino.market
-            adb shell monkey -p ir.bazaarino.market 1
-
-            for i in $(seq 1 30); do
-              PID="$(adb shell pidof ir.bazaarino.market 2>/dev/null | tr -d '\\r' || true)"
-              if [ -n "$PID" ]; then
-                echo "Bazaarino installed and launched successfully (pid=$PID)"
-                exit 0
-              fi
-              sleep 2
-            done
-
-            echo "Bazaarino did not remain running after launch"
-            adb logcat -d -t 300
-            exit 1
+          script: adb wait-for-device && adb install -r build/app/outputs/flutter-apk/app-release.apk && adb shell pm path ir.bazaarino.market && adb shell monkey -p ir.bazaarino.market 1 && sleep 5 && test -n "$(adb shell pidof ir.bazaarino.market)" && echo "Bazaarino installed and launched successfully"
 
