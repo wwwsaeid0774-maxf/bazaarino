@@ -56,7 +56,9 @@ jobs:
               raise SystemExit("MainActivity source file was not generated")
           for activity in activities:
               source = activity.read_text()
-              source = re.sub(r"^package\\s+[^\\r\\n]+", f"package {package_id}", source, count=1, flags=re.MULTILINE)
+              source = re.sub(r"^package\s+[^\r\n]+", f"package {package_id}", source, count=1, flags=re.MULTILINE)
+              if not re.search(rf"^package\s+{re.escape(package_id)}$", source, flags=re.MULTILINE):
+                  raise SystemExit("MainActivity package declaration does not match applicationId")
               suffix = ".kt" if activity.suffix == ".kt" else ".java"
               target_root = Path("android/app/src/main/kotlin" if suffix == ".kt" else "android/app/src/main/java")
               target = target_root / Path(*package_id.split(".")) / ("MainActivity" + suffix)
@@ -141,7 +143,6 @@ jobs:
           retention-days: 14
 
       - name: Test APK installation on Android 13 emulator
-        continue-on-error: true
         timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
