@@ -73,15 +73,17 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.BAZAARINO_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.BAZAARINO_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.BAZAARINO_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.BAZAARINO_KEY_PASSWORD }}
+          KEY_ALIAS: bazaarino
+          KEY_PASSWORD: ${{ secrets.BAZAARINO_KEYSTORE_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -n "${KEYSTORE_BASE64:-}" && -n "${KEYSTORE_PASSWORD:-}" && -n "${KEY_ALIAS:-}" && -n "${KEY_PASSWORD:-}" ]]; then
-            echo "Using the permanent Bazaarino release keystore."
-            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/bazaarino-release.jks
-            python3 - <<'PY'
+          if [[ -z "${KEYSTORE_BASE64:-}" || -z "${KEYSTORE_PASSWORD:-}" ]]; then
+            echo "::error::Permanent signing secrets are missing. Add BAZAARINO_KEYSTORE_BASE64 and BAZAARINO_KEYSTORE_PASSWORD before building a release APK."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/bazaarino-release.jks
+          python3 - <<'PY'
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
@@ -96,14 +98,11 @@ jobs:
               }
           """
           if 'create("release")' not in s:
-              s = s.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
+              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
           s = s.replace('signingConfig = signingConfigs.getByName("debug")',
                         'signingConfig = signingConfigs.getByName("release")')
           p.write_text(s)
           PY
-          else
-            echo "::warning::Permanent signing secrets are not configured. Building a one-time APK with the generated debug key. Future updates will require the same permanent keystore."
-          fi
 
       - name: Add internet permission
         run: |
