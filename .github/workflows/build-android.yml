@@ -49,7 +49,7 @@ jobs:
           p.write_text(s)
           PY
 
-      - name: Configure permanent Android release signing
+      - name: Configure Android release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.BAZAARINO_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.BAZAARINO_KEYSTORE_PASSWORD }}
@@ -58,16 +58,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$KEYSTORE_BASE64" || { echo "Missing GitHub secret BAZAARINO_KEYSTORE_BASE64"; exit 1; }
-          test -n "$KEYSTORE_PASSWORD" || { echo "Missing GitHub secret BAZAARINO_KEYSTORE_PASSWORD"; exit 1; }
-          test -n "$KEY_ALIAS" || { echo "Missing GitHub secret BAZAARINO_KEY_ALIAS"; exit 1; }
-          test -n "$KEY_PASSWORD" || { echo "Missing GitHub secret BAZAARINO_KEY_PASSWORD"; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/bazaarino-release.jks
-          python3 - <<'PY'
+          if [[ -n "${KEYSTORE_BASE64:-}" && -n "${KEYSTORE_PASSWORD:-}" && -n "${KEY_ALIAS:-}" && -n "${KEY_PASSWORD:-}" ]]; then
+            echo "Using the permanent Bazaarino release keystore."
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/bazaarino-release.jks
+            python3 - <<'PY'
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
-          signing = '''
+          signing = """
               signingConfigs {
                   create("release") {
                       keyAlias = System.getenv("KEY_ALIAS")
@@ -76,13 +74,16 @@ jobs:
                       storePassword = System.getenv("KEYSTORE_PASSWORD")
                   }
               }
-          '''
+          """
           if 'create("release")' not in s:
               s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
           s = s.replace('signingConfig = signingConfigs.getByName("debug")',
                         'signingConfig = signingConfigs.getByName("release")')
           p.write_text(s)
           PY
+          else
+            echo "::warning::Permanent signing secrets are not configured. Building a one-time APK with the generated debug key. Future updates will require the same permanent keystore."
+          fi
 
       - name: Add internet permission
         run: |
