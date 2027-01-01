@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -124,18 +125,46 @@ jobs:
             build/app/outputs/flutter-apk/SHA256SUMS.txt
           retention-days: 14
 
-      - name: Test APK installation on Android 13 emulator
-        timeout-minutes: 15
+      - name: Test APK installation and launch on Android 13 emulator
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub runners without KVM need the emulator's explicit TCG fallback.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 33
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 600
+          emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: |
+            set -euo pipefail
+            adb wait-for-device
+
+            for i in $(seq 1 90); do
+              BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+              if [ "$BOOTED" = "1" ]; then
+                break
+              fi
+              sleep 5
+            done
+
+            test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1"
             adb install -r build/app/outputs/flutter-apk/app-release.apk
             adb shell pm path ir.bazaarino.market
-            adb uninstall ir.bazaarino.market
+            adb shell monkey -p ir.bazaarino.market 1
+
+            for i in $(seq 1 30); do
+              PID="$(adb shell pidof ir.bazaarino.market 2>/dev/null | tr -d '\\r' || true)"
+              if [ -n "$PID" ]; then
+                echo "Bazaarino installed and launched successfully (pid=$PID)"
+                exit 0
+              fi
+              sleep 2
+            done
+
+            echo "Bazaarino did not remain running after launch"
+            adb logcat -d -t 300
+            exit 1
 
