@@ -98,7 +98,7 @@ jobs:
               }
           """
           if 'create("release")' not in s:
-              s = s.replace("    buildTypes {", signing + "\\n    buildTypes {", 1)
+              s = s.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
           s = s.replace('signingConfig = signingConfigs.getByName("debug")',
                         'signingConfig = signingConfigs.getByName("release")')
           p.write_text(s)
